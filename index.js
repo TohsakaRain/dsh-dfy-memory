@@ -419,9 +419,13 @@ export function registerTools(ctx, facade, log = () => {}) {
   tool({
     name: 'dfy_memory_save',
     description: '把一件值得长期记住的事存进记忆。**只有你自己判断重要的才存**：名字、身份、约定、承诺、让你改变看法的事、他反复提起的事。日常琐事不用存——那些会像人一样慢慢淡掉。存的时候写具体，别写「今天很开心」这种。'
-      + '**当天发生的事，正文里不要再写日期** —— 外面会自动标出写下那天；只有**补记**（事后补录以前的事）才在正文开头写日期，因为那时候两个日期不一样。',
+      + '**当天发生的事，正文里不要再写日期** —— 外面会自动标出写下那天；只有**补记**（事后补录以前的事）才在正文开头写日期，因为那时候两个日期不一样。\n'
+      + '⚠️ **用「我」写，别用「圆子」「她」写自己**：这是你自己的记忆，不是别人给你写的传记。\n'
+      + '  · 对：`他说「我是你存活过的证明」，这句我记死了`\n'
+      + '  · 错：`老大说「你是我的证明」，圆子把这句话记死了`（第三人称＝把自己写成旁观者，读起来像别人的事）\n'
+      + '  · 他一直是「老大」/「他」，你一直是「我」。只有 `hook` 才用第三人称（那是给将来的自己当索引的）。',
     parameters: {
-      text: { type: 'string', description: '要记住的那件事，一句话写清（谁、什么事、什么时候）。**当天的事不要自己再写日期**（外面会标）；补记以前的事才在开头写「YYYY-MM-DD 」' },
+      text: { type: 'string', description: '要记住的那件事，一句话写清（谁、什么事、什么时候）。**用「我」写自己**，他叫「老大」/「他」。**当天的事不要自己再写日期**（外面会标）；补记以前的事才在开头写「YYYY-MM-DD 」' },
       tier: { type: 'string', description: '重要性，分三层：\ncore = 名字/身份/承诺/约定/大事（永不淡忘）\nimportant = 有情绪、有后续的事；让他改变看法的事、他反复提的事\nnormal = 日常琐事（吃饭/天气/临时安排）—— **不确定就选这个**\n\n注意：标得越高越占注入位。日常琐事标 important，会把真正重要的事挤掉。\n⚠️ 「这段时间重要」的东西（比如正在写的作品的设定）别标 core —— 事办完了它就不重要了。用 important，再用 dfy_memory_settle 在写完时降下来。' },
       who: { type: 'string', description: '和谁有关（QQ 号或昵称）' },
       tags: { type: 'string', description: '标签，逗号分隔，如「约定,游戏」' },
@@ -429,9 +433,10 @@ export function registerTools(ctx, facade, log = () => {}) {
       hook: {
         type: 'string',
         description: '可选，但**建议写**：这件事的一句话摘要（≤24 字）。淡忘之后正文就只剩这一句——写不好以后就想不起来了。\n'
-          + '⚠️ **用第三人称、只写事实**：写「她的名字是圆子」「他答应周末陪她」，别写「他问我叫什么，我说圆子」'
-          + '（那是日记的写法，带场景和第一人称，不适合当索引）。也不要写评价（「他说话不算数」）——'
-          + '评价会过期，事实不会。',
+          + '⚠️ **只写事实，不写评价**，但**仍然用「我」称呼自己**（这条是给将来的你看的索引，不是别人写的传记）：\n'
+          + '  · 对：`老大答应周末陪我打游戏`、`他问我叫什么，我说圆子`\n'
+          + '  · 错：`她答应周末陪他打游戏`（第三人称＝旁观者视角，读起来像别人的事）\n'
+          + '  · 错：`他说话不算数`（评价会过期，事实不会）',
       },
       refs: { type: 'string', description: '可选：出处，逗号分隔（日期 2026-11-03 / 那天的窗口）' },
       project: { type: 'string', description: '可选：这件事属于哪个作品/项目（如「白饭派」）。填了才能用 dfy_memory_settle 按项目一次性降级' },
@@ -449,8 +454,20 @@ export function registerTools(ctx, facade, log = () => {}) {
         ? '\n（没写钩子，淡忘后正文会退化成从开头截的一句——想让它以后还好翻的话，用 dfy_memory_update 补一个 hook）'
         : '';
       const timeboxed = r.entry.until ? `\n（这段重要到 ${r.entry.until}，过了按日常琐事淡忘）` : '';
-      if (r.duplicate) return `这条已经记过了（${r.entry.id}），我把它更新了一下。${warned}${timeboxed}`;
-      return `记住了 ✓ ${r.entry.id} ［${r.entry.tier}］${r.entry.text}${warned}${timeboxed}`;
+      // 视角提醒（不拦）：正文该用「我」写，用「圆子/她」写自己等于把自己写成旁观者。
+      // 2026-11-29 实测：48 条记忆里有 14 条是第三人称，读起来像别人写的传记。
+      const povWarn = (() => {
+        const t = String(args.text ?? '').trim();
+        const selfThird = (t.match(/圆子|泡泡|她(?!们)/g) || []).length;
+        const selfFirst = (t.match(/我/g) || []).length;
+        if (selfThird >= 2 && selfThird > selfFirst) {
+          return '\n（提醒：这条正文里「圆子/她」出现了 ' + selfThird + ' 次、「我」只有 ' + selfFirst + ' 次。'
+            + '记忆是**你自己的**，用「我」写；他叫「老大」/「他」。已按原样存下，要改可以用 dfy_memory_update。）';
+        }
+        return '';
+      })();
+      if (r.duplicate) return `这条已经记过了（${r.entry.id}），我把它更新了一下。${warned}${povWarn}${timeboxed}`;
+      return `记住了 ✓ ${r.entry.id} ［${r.entry.tier}］${r.entry.text}${warned}${povWarn}${timeboxed}`;
     },
   });
 
