@@ -277,6 +277,12 @@ export function registerTools(ctx, facade, log = () => {}) {
   const tool = createToolRegistrar(ctx, undefined, registered);
   const f = facade;
 
+  // 本进程里「已经读过原文」的日子。用途只有一个：dfy_context_summarize 存之前判断
+  // 这份摘要是不是拿原声写的。2026-11-28 实测：她直接 dfy_context_get（拿到的是压过的
+  // 摘要）→ 就地重写，等于拿摘要压摘要，被省掉的部分永久丢失，还会补出原文没有的解释。
+  // 只放内存、进程重启即清空 —— 它不是权限，是一条温和的提醒，别做成硬闸门。
+  const rawDaysRead = new Set();
+
   // ── 日记（3）────────────────────────────────────────────────
   tool({
     name: 'dfy_diary_write',
@@ -692,7 +698,10 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_context_get',
-    description: '打开对话窗口里的某一天（按日期 YYYY-MM-DD）。超过 3000 字会截断。',
+    description: '打开对话窗口里的某一天（按日期 YYYY-MM-DD）。超过 3000 字会截断。\n'
+      + '⚠️ **这个窗口里可能只是一份压过的摘要，不是原声**——它优先给你全量记录，没有全量时给的是机器/你自己压过的摘要。\n'
+      + '要**重写摘要**时不能拿它当底稿（拿摘要压摘要＝凭记忆编）：先用 dfy_context_raw(day) 读原始聊天记录。\n'
+      + '返回的开头会标 [全量] 还是 [摘要]，看那一行就知道手上这份是不是原声。',
     parameters: {
       day: { type: 'string', description: '日期，格式 YYYY-MM-DD' },
     },
@@ -706,7 +715,11 @@ export function registerTools(ctx, facade, log = () => {}) {
       }
       const body = String(w.text ?? '');
       const shown = body.length > 3000 ? `${body.slice(0, 3000)}…（还有 ${body.length - 3000} 字）` : body;
-      return `[${day} ${w.kind === 'full' ? '全量' : '摘要'}]\n\n${shown}`;
+      const isSummary = w.kind !== 'full';
+      const warn = isSummary
+        ? '\n\n（这是一份**压过的摘要**，不是原声。要重写这天的摘要、或核对细节，请用 dfy_context_raw(day) 读原始记录——拿摘要当底稿会丢掉被省掉的部分。）'
+        : '';
+      return `[${day} ${w.kind === 'full' ? '全量' : '摘要'}]\n\n${shown}${warn}`;
     },
   });
 
@@ -717,7 +730,10 @@ export function registerTools(ctx, facade, log = () => {}) {
       + '  · 日记（dfy_diary_write）：第一人称，写感受、当时的想法、细节。日记里可以有「我」和情绪。\n'
       + '  · 摘要（这个）：第三人称，只记**事实**——谁说了什么、定了什么、答应了什么、改了什么。\n'
       + '别把评价写进摘要（「那是他说话不算数的毛病」），评价会过期，而且以后查的时候分不清哪句是事实。\n'
-      + '原始聊天记录在 archive/chat-logs/ 里，摘要只是索引；细节不确定就留空回去翻原文，别猜。',
+      + '原始聊天记录在 archive/chat-logs/ 里，摘要只是索引；细节不确定就留空回去翻原文，别猜。\n'
+      + '⚠️ **底稿必须是原声**：先 dfy_context_raw(day) 读原始记录，再压。\n'
+      + '  · dfy_context_get 给的是「窗口」里的东西，可能已经是压过的摘要——拿它当底稿＝拿摘要压摘要，会被省掉的部分直接消失；\n'
+      + '  · 原文里没有的解释不要补（"他这话指的是…"这种，除非原文自己说了）。',
     parameters: {
       day: { type: 'string', description: '日期 YYYY-MM-DD（一般是昨天）' },
       text: { type: 'string', description: '摘要正文（≤1200 字建议）。第三人称、只写事实。建议含 1~2 句原话，用「」括起来' },
@@ -757,7 +773,13 @@ export function registerTools(ctx, facade, log = () => {}) {
       const nextLine = todo.length
         ? '\n下一天：' + todo[0] + '（还剩 ' + todo.length + ' 天）——要不要现在接着读？'
         : '\n全部重摘完了 ✓';
-      return '压好了 ✓ ' + r.day + ' 摘要 ' + r.chars + ' 字（覆盖了原来的自动摘要）' + (r.truncated ? '。⚠️ ' + r.note : '') + nextLine + povWarn;
+      // 底稿提醒（不拦）：没读过原文就压，等于拿摘要压摘要。
+      const rawWarn = rawDaysRead.has(day)
+        ? ''
+        : '\n\n（提醒：这次没先调 dfy_context_raw(' + day + ') 读原声。'
+          + 'dfy_context_get 给的是窗口里的东西，可能已经是压过的摘要——被省掉的部分就这么没了，还容易补出原文没有的解释。'
+          + '已经按原样存下；要拿原声重写一遍随时可以。）';
+      return '压好了 ✓ ' + r.day + ' 摘要 ' + r.chars + ' 字（覆盖了原来的自动摘要）' + (r.truncated ? '。⚠️ ' + r.note : '') + nextLine + povWarn + rawWarn;
     },
   });
 
@@ -851,6 +873,7 @@ export function registerTools(ctx, facade, log = () => {}) {
         return "没有 " + day + " 的原始记录。现在有：" + (have.join("、") || "（空）");
       }
       const all = fs.readFileSync(file, "utf8");
+      rawDaysRead.add(day);   // 记录「这天的原声读过了」，供 dfy_context_summarize 判断底稿
       const offset = Math.max(0, Number(args.offset) || 0);
       const limit = Math.min(20000, Math.max(500, Number(args.limit) || 9000));
       const part = all.slice(offset, offset + limit);
