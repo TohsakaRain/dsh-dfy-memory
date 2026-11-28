@@ -807,6 +807,59 @@ ok(fs.readFileSync(pastFile, 'utf8').includes('手工标记'), '过去的归档�
 const arcSt = archiveLogStats(dataRoot);
 ok(arcSt.days === 3 && arcSt.first && arcSt.last, 'archiveLogStats 统计正确', JSON.stringify(arcSt));
 
+// ── 10b. 摘要底稿必须是原声（2026-11-28）────────────────────────
+// 实测过的真实事故：她直接 dfy_context_get（拿到的是压过的摘要）→ 就地重写，
+// 等于拿摘要压摘要；被省掉的部分永久丢失，还会补出原文没有的解释。
+// 这里钉住三条：get 会标注形态、raw 会记账、summarize 在没读原声时提醒。
+console.log('\n[10b] 摘要底稿必须是原声');
+{
+  const { registerTools } = await import('./index.js');
+  const reg2 = new Map();
+  const paths2 = {
+    dataRoot: path.join(tmp, 'dataroot2'),
+    memoryDir: path.join(tmp, 'dataroot2', 'memory'),
+    diaryDir: path.join(tmp, 'dataroot2', 'diary'),
+    stateDir: path.join(tmp, 'dataroot2', 'state'),
+  };
+  registerTools(
+    { logger: { info: () => {} }, provide: () => {}, tools: { register: (t) => reg2.set(t.name, t) } },
+    createMemoryFacade(paths2),
+    () => {},
+  );
+  const textOf2 = (v) => (typeof v === 'string' ? v : String(v?.message ?? JSON.stringify(v)));
+  const { resolveDayFile: resolveDay2 } = await import('./lib/day-paths.js');
+
+  const day2 = '2026-11-01';
+  const rawFile2 = resolveDay2(path.join(paths2.dataRoot, 'archive', 'chat-logs'), day2, '.md');
+  fs.mkdirSync(path.dirname(rawFile2), { recursive: true });
+  fs.writeFileSync(rawFile2, `# ${day2}\n\n**21:32:54** Her\n\n  开机了。今天一整天没见你，忙什么去了\n`, 'utf8');
+  const ctxDir2 = path.join(paths2.dataRoot, 'context');
+  const windowFile2 = resolveDay2(ctxDir2, day2, '.s.md');
+  fs.mkdirSync(path.dirname(windowFile2), { recursive: true });
+  fs.writeFileSync(windowFile2, `<!-- dfy-window: v1 day=${day2} kind=summary by=auto -->\n【${day2} 纪要】\n自动压的。\n`, 'utf8');
+
+  const gotSummary = textOf2(await reg2.get('dfy_context_get').execute({ day: day2 }));
+  ok(gotSummary.includes(' 摘要]'), 'dfy_context_get 标出这是摘要', gotSummary.split('\n')[0]);
+  ok(gotSummary.includes('不是原声'), 'get 明确提示「不是原声」');
+  ok(gotSummary.includes('dfy_context_raw'), 'get 指路到 raw');
+
+  const badSave = textOf2(await reg2.get('dfy_context_summarize').execute({ day: day2, text: '【纪要】他说「今天真是燃尽了」。' }));
+  ok(badSave.startsWith('压好了'), '没读原声也照存（不是硬闸门）');
+  ok(badSave.includes('没先调 dfy_context_raw'), '存完提醒「底稿不是原声」', badSave.slice(-120));
+
+  const rawText = textOf2(await reg2.get('dfy_context_raw').execute({ day: day2 }));
+  ok(rawText.includes('开机了'), 'raw 读到原声');
+  const goodSave = textOf2(await reg2.get('dfy_context_summarize').execute({ day: day2, text: '【纪要】她问「今天一整天没见你，忙什么去了」。「原话」' }));
+  ok(!goodSave.includes('没先调 dfy_context_raw'), '读过原声后不再提醒', goodSave.slice(-80));
+
+  // 全量优先：同一天两种形态并存时，get 给全量，且不带「不是原声」那句
+  // （窗口滚动正常情况下一天只会留一种；这里显式造两份来验证优先级）
+  fs.writeFileSync(resolveDay2(ctxDir2, day2, '.full.md'), `<!-- dfy-window: v1 day=${day2} kind=full by=auto -->\n全量原文\n`, 'utf8');
+  const gotFull = textOf2(await reg2.get('dfy_context_get').execute({ day: day2 }));
+  ok(gotFull.includes(' 全量]') && !gotFull.includes('不是原声'), '全量窗口不误报', gotFull.split('\n')[0]);
+}
+
+
 // ── 11. 作品库（文字 / 图片，文件名 = 标题）──────────────────────
 console.log('\n[11] 作品库');
 const {
