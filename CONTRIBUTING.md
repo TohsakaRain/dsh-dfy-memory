@@ -1,17 +1,17 @@
 # 开发流程（作者自己的规矩）
 
 > 2026-11-08 定：
-> 1. **先在运行实例里直接改**（`D:\dfy\qq-bridge\plugins\dsh-dfy-memory`），她身上验证稳定；
+> 1. **先在运行实例里直接改**（`D:\dfy\plugins\dsh-dfy-memory`），她身上验证稳定；
 > 2. 稳定之后**整理进这个仓库**，大改要开**版本号命名的分支**，回归通过再合 main。
 
 ## 零、先在实例上改（日常开发都在这里）
 
-真正跑着的插件是 `D:\dfy\qq-bridge\plugins\dsh-dfy-memory`，她用的就是它。
+本机 desktop profile 链接的插件代码在 `D:\dfy\plugins\dsh-dfy-memory`。桥接运行目录是 `D:\dfy\qq-bridge`。`D:\dfy\dsh-dfy-memory` 存放真实记忆数据，不可作为源码同步目录。
 
 ```bash
 # 直接改实例里的代码 → 重启 DSH → 看她用起来对不对
 # 改完先跑实例自己的自检：
-cd D:\dfy\qq-bridge\plugins\dsh-dfy-memory
+cd D:\dfy\plugins\dsh-dfy-memory
 node selfcheck.mjs
 ```
 
@@ -23,8 +23,8 @@ node selfcheck.mjs
 cd D:\Workspace\dsh-dfy-memory
 
 # 把实例的代码搬过来（自动跳过没变化的文件）
-node scripts/sync-from-instance.mjs D:/dfy/qq-bridge/plugins/dsh-dfy-memory --dry   # 先看会改哪些
-node scripts/sync-from-instance.mjs D:/dfy/qq-bridge/plugins/dsh-dfy-memory         # 真搬
+node scripts/sync-from-instance.mjs D:/dfy/plugins/dsh-dfy-memory --dry   # 先看会改哪些
+node scripts/sync-from-instance.mjs D:/dfy/plugins/dsh-dfy-memory         # 真搬
 ```
 
 **不会搬的东西**（各有各的理由）：

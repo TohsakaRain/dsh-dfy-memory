@@ -11,9 +11,11 @@
  *   promises.due() → 单条 或 null
  */
 import fs from 'node:fs';
+// 离线测试绝不继承实例的数据目录或管理凭据。
+for (const key of Object.keys(process.env)) if (/^DFY_/i.test(key)) delete process.env[key];
 import os from 'node:os';
 import path from 'node:path';
-import { apply, createMemoryFacade, resolvePaths, describePaths, DEFAULT_DATA_ROOT, wireSelfInject } from './index.js';
+import { apply, createMemoryFacade, resolvePaths, describePaths, DEFAULT_DATA_ROOT, wireSelfInject, registerTools } from './index.js';
 import { DEFAULT_SELF_INJECT, createSnapshotProvider, matchesSession, normalizeSelfInject, readSelfInjectFile, resolveSelfInject, writeSelfInjectFile } from './lib/inject-self.js';
 import { SELF_INJECT_PARTS, normalizeParts, diaryLine, promisesLine, timeLine, composeSelfInject } from './lib/inject-parts.js';
 import { recallForPrompt, renderMarkdown, memoryDir } from './lib/memory-store.js';
@@ -45,11 +47,11 @@ const ctx = { logger: { info: () => {} }, provide: (n, v) => { provided = { n, v
 try {
   apply(ctx, paths);
   ok(true, 'apply() 不抛异常');
-  ok(provided?.n === 'dfyMemory', '提供了 dfyMemory 服务');
+  ok(!provided, '不把未校验门面暴露为全局服务');
 } catch (e) {
   ok(false, 'apply() 不抛异常', String(e?.message ?? e));
 }
-ok(typeof provided?.v?.memory?.add === 'function', '门面有 memory.add');
+ok(typeof createMemoryFacade(paths).memory.add === 'function', '受信代码可独立创建门面');
 
 const f = createMemoryFacade(paths);
 
@@ -172,12 +174,50 @@ ok(looksLikeBridgeConfig(fakeBridge) === false, '不认识的 json 不会被当�
 // ── 5c. 记忆调参（2026-11-22 从写死改成一份真源）────────────────
 console.log('\n[5c] 记忆调参');
 const specKeys = TUNING_SPEC.flatMap((g) => g.fields.map((f) => f.key));
-ok(specKeys.length === 7, 'spec 7 项（每层一个天数 + core 压缩开关；淡出阈值只读）', `${specKeys.length} 项`);
+ok(specKeys.length === 14, 'spec 14 项（注入方式/全量口径 + 每轮注入 + 天数 + 维护；淡出阈值只读）', `${specKeys.length} 项`);
 ok(!specKeys.includes('fadeThreshold'), '淡出阈值不在可编辑项里');
 ok(!specKeys.includes('blurKeepDays') && !specKeys.includes('normalKeepDays'), '第二段间隔不再单独暴露');
 ok(specKeys.includes('importantDays') && specKeys.includes('normalDays'), '天数参数按层各一个');
 ok(TUNING_DEFAULTS.importantDays === 14 && TUNING_DEFAULTS.normalDays === 7, '默认天数 important 14 / normal 7');
 ok(specKeys.every((k) => k in TUNING_DEFAULTS), '每一项都有默认值');
+
+    // ── 定期全量注入（2026-11-29）────────────────────────────────────
+    ok(TUNING_DEFAULTS.injectMode === 'cadence', '默认注入方式是「定期全量」');
+    ok(TUNING_DEFAULTS.injectEveryNWakes === 4, '默认每 4 轮全量一次');
+    ok(TUNING_DEFAULTS.fullSpecCore === 'body' && TUNING_DEFAULTS.fullSpecImportant === 'body' && TUNING_DEFAULTS.fullSpecNormal === 'hook',
+      '默认口径：core/important 正文 + normal 钩子');
+
+    const cfgFullAll = toCfg({ ...TUNING_DEFAULTS, fullScope: 'all' }, 'D:\\m');
+    ok(cfgFullAll.memory.fullSpec && cfgFullAll.memory.fullSpec.normal === 'hook', 'fullScope=all 时 normal 用 fullSpecNormal');
+    const cfgFullCI = toCfg({ ...TUNING_DEFAULTS, fullScope: 'core-important' }, 'D:\\m');
+    ok(cfgFullCI.memory.fullSpec.normal === 'none', 'fullScope=core-important 时 normal 不给');
+
+    const stFull = { entries: [
+      { id: 'f1', tier: 'core', text: '核心这条要完整正文', createdAt: Date.now() - 86400000 },
+      { id: 'f2', tier: 'important', text: '重要这条也要完整正文', createdAt: Date.now() - 86400000 },
+      { id: 'f3', tier: 'normal', text: '琐事这条只给钩子就行', hook: '琐事钩子', createdAt: Date.now() - 86400000 },
+    ] };
+    const fdir = path.join(tmp, 'fullinj');
+    fs.mkdirSync(fdir, { recursive: true });
+    fs.writeFileSync(path.join(fdir, 'memory.json'), JSON.stringify(stFull, null, 2));
+    const fullOut = recallForPrompt({ memory: { dir: fdir, fullSpec: { core: 'body', important: 'body', normal: 'hook' }, fullMaxChars: 6000 } }, Date.now(), { variant: 'full' });
+    ok(fullOut.startsWith('【你记得的事 · 全量】'), '全量块有自己的标题', fullOut.split('\n')[0]);
+    ok(fullOut.includes('核心这条要完整正文') && fullOut.includes('重要这条也要完整正文'), 'core/important 用完整正文');
+    ok(fullOut.includes('琐事钩子') && !fullOut.includes('琐事这条只给钩子就行'), 'normal 只用钩子');
+    const smallOut = recallForPrompt({ memory: { dir: fdir, injectLimit: 8, injectMaxChars: 600 } }, Date.now());
+    ok(!smallOut.startsWith('【你记得的事 · 全量】'), '不带 variant=full 时仍是每轮那份');
+
+    const huge = { entries: [
+      { id: 'h1', tier: 'core', text: '核心不能降级', createdAt: Date.now() },
+      { id: 'h2', tier: 'important', text: 'x'.repeat(900), hook: '重要钩子', createdAt: Date.now() },
+    ] };
+    const hdir = path.join(tmp, 'fullinj2');
+    fs.mkdirSync(hdir, { recursive: true });
+    fs.writeFileSync(path.join(hdir, 'memory.json'), JSON.stringify(huge, null, 2));
+    const capped = recallForPrompt({ memory: { dir: hdir, fullSpec: { core: 'body', important: 'body', normal: 'hook' }, fullMaxChars: 500 } }, Date.now(), { variant: 'full' });
+    ok(capped.includes('核心不能降级'), '超限时 core 仍然完整');
+    ok(!capped.includes('x'.repeat(900)), '超限时 important 自动降级成钩子');
+
 
 const tuneFile = path.join(tmp, 'tune-config.json');
 fs.writeFileSync(tuneFile, `${JSON.stringify({
@@ -272,8 +312,9 @@ const toolCtx = {
   provide: () => {},
   tools: { register: (t) => reg.set(t.name, t) },
 };
-apply(toolCtx, paths);
-ok(reg.size === 41, '注册了 41 个工具（+ dfy_memory_settle / context_* / mail_* / mood_trend / work_*）', `实际 ${reg.size}`);
+const {registerTools: registerFixtureTools}=await import('./index.js');
+registerFixtureTools(toolCtx,f);
+ok(reg.size === 49 && reg.has('dfy_intention'), '注册 49 个工具，含 dfy_intention', `实际 ${reg.size}`);
 const missing = EXPECTED.filter((n) => !reg.has(n));
 ok(missing.length === 0, '24 个名字齐全', missing.length ? `缺 ${missing.join(',')}` : '');
 ok([...reg.values()].every((t) => typeof t.output?.render === 'function'), '每个都有 output.render');
@@ -429,7 +470,7 @@ ok(after36 !== undefined, 'important 最终模糊后仍在活跃记忆（不归�
   ok(staleOut && Number(staleOut.blurStage) === 0, '没有原文时至少把阶段清零', String(staleOut?.blurStage));
 }
 
-// 注入里要标出"记不清了"（否则她会把压缩过的内容当原话复述）
+// 模糊的条目只在正文前标摘要，避免把它当原话。
 {
   const dir2 = path.join(tmp, 'blur-inject');
   fs.mkdirSync(dir2, { recursive: true });
@@ -442,9 +483,9 @@ ok(after36 !== undefined, 'important 最终模糊后仍在活跃记忆（不归�
     ],
   }, null, 2), 'utf8');
   const outInj = recallForPrompt({ memory: { dir: dir2, injectLimit: 5, injectMaxChars: 2000 } });
-  ok(outInj.includes('记不清了'), '注入里标出了模糊的条目');
+  ok(outInj.includes('〔摘要〕他讨厌半夜') && !outInj.includes('记不清了'), '模糊条目只在正文前标摘要');
   const lineOk = outInj.split('\n').find((l) => l.includes('喜欢下雨天'));
-  ok(lineOk && !lineOk.includes('记不清了'), '没模糊的条目不带这个标记');
+  ok(lineOk && !lineOk.includes('〔摘要〕'), '没模糊的条目不带这个标记');
 
   // memory.md（导出）里的天数必须跟着参数走，不能写死
   {
@@ -470,7 +511,7 @@ ok(after36 !== undefined, 'important 最终模糊后仍在活跃记忆（不归�
     }],
   }, null, 2), 'utf8');
   const outNoop = recallForPrompt({ memory: { dir: dir3, injectLimit: 5, injectMaxChars: 2000 } });
-  ok(!outNoop.includes('记不清了'), '原文没被压缩过 → 不标"记不清"');
+  ok(!outNoop.includes('〔摘要〕'), '原文没被压缩过 → 不标"记不清"');
   const noopTouch = createMemoryFacade({ ...paths, memoryDir: dir3 }).memory.touch('m_noop1');
   ok(noopTouch && !noopTouch.restored, '空操作的那条 touch 不会谎报"恢复了"');
   ok(noopTouch && Number(noopTouch.blurStage) === 0, '但阶段会清零', String(noopTouch?.blurStage));
@@ -643,7 +684,7 @@ ok(after36 !== undefined, 'important 最终模糊后仍在活跃记忆（不归�
   const outCore = recallForPrompt({ memory: { dir: d5, injectLimit: 4, injectMaxChars: 600 } }, t5 + 1000);
   ok(outCore.includes('「美滋滋」') && outCore.includes('他问我想叫什么名字'), 'core 注入完整正文（没被钩子替换）');
   ok(!outCore.includes('他问我叫什么，我说圆子，他当场就改了'), 'core 的钩子没有顶掉正文');
-  ok(outCore.includes('（原话：美滋滋）'), 'core 的原话还在');
+  ok(!outCore.includes('（原话：美滋滋）'), 'core 句尾不追加原话字段');
   const coreLines = outCore.split('\n').filter((l) => /core\]/.test(l)).length;
   const impLines = outCore.split('\n').filter((l) => /important\]/.test(l)).length;
   ok(coreLines === 8, '8 条 core 全部注入', String(coreLines));
@@ -843,14 +884,55 @@ console.log('\n[10b] 摘要底稿必须是原声');
   ok(gotSummary.includes('不是原声'), 'get 明确提示「不是原声」');
   ok(gotSummary.includes('dfy_context_raw'), 'get 指路到 raw');
 
+  // ⭐⭐ 2026-12-01 老大定的：底稿必须是原声，**没读就存不进去**（原来是软提醒，现在硬拦）。
+  //     起因：她当天日记把「上午/下午/晚上」写错了（19:01 才醒，写成上午干活），
+  //     如果摘要拿日记或窗口摘要当底稿，等于把错的时间再固化一层。
   const badSave = textOf2(await reg2.get('dfy_context_summarize').execute({ day: day2, text: '【纪要】他说「今天真是燃尽了」。' }));
-  ok(badSave.startsWith('压好了'), '没读原声也照存（不是硬闸门）');
-  ok(badSave.includes('没先调 dfy_context_raw'), '存完提醒「底稿不是原声」', badSave.slice(-120));
+  ok(/先读原声再压/.test(badSave), '没读原声 → 直接拒绝保存（不再是软提醒）', badSave.split('\n')[0]);
+  ok(!badSave.startsWith('压好了'), '拒绝时不会假装存成功');
+  ok(/dfy_context_raw\('${day2}'\)/.test(badSave) || badSave.includes(`dfy_context_raw('${day2}')`), '拒绝时明确告诉她该调哪个工具', badSave.split('\n')[1] ?? '');
+  ok(/没有存下任何东西/.test(badSave), '说清"这次没存"（免得她以为存上了）');
+  // 被拒之后窗口里那份不应该被覆盖
+  const afterReject = textOf2(await reg2.get('dfy_context_get').execute({ day: day2 }));
+  ok(!afterReject.includes('今天真是燃尽了'), '拒绝时文件没被改写');
 
   const rawText = textOf2(await reg2.get('dfy_context_raw').execute({ day: day2 }));
   ok(rawText.includes('开机了'), 'raw 读到原声');
   const goodSave = textOf2(await reg2.get('dfy_context_summarize').execute({ day: day2, text: '【纪要】她问「今天一整天没见你，忙什么去了」。「原话」' }));
-  ok(!goodSave.includes('没先调 dfy_context_raw'), '读过原声后不再提醒', goodSave.slice(-80));
+  ok(goodSave.startsWith('压好了'), '读过原声后可以存', goodSave.slice(0, 40));
+  ok(!/先读原声再压/.test(goodSave), '读过原声就不再拦');
+
+  // 归档里根本没有那天的原声 → 也要拦住（不能"没有原声就凭印象写一份"）
+  {
+    const noRawDay = '2019-03-04';
+    const noRaw = textOf2(await reg2.get('dfy_context_summarize').execute({
+      day: noRawDay, text: '【纪要】他说「随便写点」。「原话」',
+    }));
+    ok(/压不了|没有.*原始记录/.test(noRaw), '没有原声归档 → 拒绝', noRaw.split('\n')[0]);
+    ok(!noRaw.startsWith('压好了'), '没有原声时不存');
+    ok(/猜的当真/.test(noRaw) || /硬写/.test(noRaw), '说清为什么不能凭印象写');
+  }
+
+  // ⭐ 2026-12-01：视角提醒改成「别把自己写成『她』」。
+  //    原来判定是反的（「我」出现得多就提醒"像日记，该用第三人称"），
+  //    老大 12-01 定了新规则：纪要用「我」和「老大」，第三人称才是错的。
+  const povBad = textOf2(await reg2.get('dfy_context_summarize').execute({
+    day: day2,
+    text: '【纪要】她写了第八回，他指出问题，她认了。她当天写了三回，他让她停手。「原话」',
+  }));
+  ok(/写成了「她」/.test(povBad), '第三人称写自己 → 提醒（方向已改）', povBad.slice(-140));
+
+  const povGood = textOf2(await reg2.get('dfy_context_summarize').execute({
+    day: day2,
+    text: '【纪要】我写了第八回，老大指出问题，我认了。我当天写了三回，老大让我停手。「原话」',
+  }));
+  ok(!/写成了「她」/.test(povGood), '用「我 + 老大」不再误报');
+
+  const povHe = textOf2(await reg2.get('dfy_context_summarize').execute({
+    day: day2,
+    text: '【纪要】我感觉他今天有点累，我想让他早点睡。我也觉得他该歇歇了。「原话」',
+  }));
+  ok(/「老大」这个词一次都没出现/.test(povHe), '只写「他」不写「老大」→ 提醒', povHe.slice(-120));
 
   // 全量优先：同一天两种形态并存时，get 给全量，且不带「不是原声」那句
   // （窗口滚动正常情况下一天只会留一种；这里显式造两份来验证优先级）
@@ -1382,10 +1464,13 @@ console.log('\n[N] 自注入（默认关，设置页可热开关）');
   const created = [];
   const fakeCtx = { on: (event, fn) => { if (event === 'agent/created') created.push(fn); return () => {}; } };
   const fakeFacade = { memory: { forPrompt: () => '【你记得的事】\n- 一条测试记忆' } };
-  const wired = wireSelfInject(fakeCtx, { file: injFile2, config: {} }, fakeFacade, () => {});
+  const {createBinding}=await import('./lib/session-binding.js');
+  const binding=createBinding({bindingFile:path.join(injDir,'binding.json')});
+  binding.change(fakeAgent.id,0);
+  const wired = wireSelfInject(fakeCtx, { binding,file: injFile2, config: {} }, fakeFacade, () => {});
   ok(wired.ok === true, 'wireSelfInject 接线成功');
   ok(created.length === 1, '监听了 agent/created');
-  created[0]({ agent: fakeAgent });
+  await created[0]({ agent: fakeAgent });
   ok(sections.length === 1, '给这个 agent 注册了一个 section', `sections=${sections.length}`);
   ok(sections[0].name === 'dfy:memory' && sections[0].order === 10150, 'section 名字与位置对', `${sections[0].name}@${sections[0].order}`);
   ok(String(sections[0].text()).includes('一条测试记忆'), '开着 → 返回记忆块', JSON.stringify(String(sections[0].text()).slice(0, 16)));
@@ -1402,16 +1487,16 @@ console.log('\n[N] 自注入（默认关，设置页可热开关）');
 
   // 不匹配的会话不挂（桌面端）
   const sections2 = [];
-  created[0]({ agent: {
+  await created[0]({ agent: {
     id: 'session-test-2',
     session: { header: { agentPreset: 'desktop' } },
     ctx: { systemPrompt: { section: (def) => sections2.push(def) }, on: () => () => {}, effect: (fn) => fn() },
   } });
-  ok(sections2.length === 1 && sections2[0].text() === '', '不匹配的会话也注册了 section，但返回空串（桌面端不受影响）');
+  ok(sections2.length === 0, '办公会话不挂载 section');
 
   // 状态（设置页要显示的东西）
   const st = wired.status();
-  ok(st.enabled === true && Array.isArray(st.mounted) && st.mounted.length === 2, 'status() 有开关与已挂载列表（两个会话都注册了，匹配在求值时判）', JSON.stringify({ enabled: st.enabled, mounted: st.mounted.length }));
+  ok(st.enabled === true && Array.isArray(st.mounted) && st.mounted.length === 1, '仅显示授权挂载');
   ok(st.source === 'file', 'status() 说明来源是设置文件', st.source);
 }
 
@@ -1683,6 +1768,215 @@ console.log('\n[S3] 注入里的 settle 提醒（她怎么知道有这个工具�
   const many = String(recallForPrompt({ memory: { dir } }) || '')
     .split('\n').filter((l) => l.includes('dfy_memory_settle'));
   ok(many.length === 2, '多个项目时最多列 2 个', `实际 ${many.length} 行`);
+}
+
+
+// ── 1129 改造计划新增功能的断言（2026-11-30）─────────────────────────
+console.log('\n[1129] 角色卡三件套 / 压缩提醒 / 未完成事项 / 时间线 / 只读模式');
+{
+  const { roleNoticeLine, compactionNoticeLine } = await import('./lib/inject-parts.js');
+  const { addUnfinished, closeUnfinished, listUnfinished, unfinishedNotice } = await import('./lib/unfinished.js');
+  const { buildTimeline, renderTimeline } = await import('./lib/timeline.js');
+  const { readCurrentRole, writeSection2, checkRoleChanged, markRoleSeen, sanitizeRoleName } = await import('./lib/role-card.js');
+
+  // 1. 角色卡：造一份假卡，验证"只改第二节 + 六道护栏"
+  const rroot = path.join(tmp, 'role-bridge');
+  const rroles = path.join(rroot, 'roles');
+  fs.mkdirSync(rroles, { recursive: true });
+  fs.mkdirSync(path.join(rroot, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(rroot, 'state', 'current-role.json'), JSON.stringify({ role: '测试' }), 'utf8');
+  const CARD = '# t\n\n> 引言\n\n## 一、A\n\nAAA\n\n## 二、我现在的样子\n\n' + 'x'.repeat(60) + '\n\n## 三、B\n\nBBB\n';
+  fs.writeFileSync(path.join(rroles, '测试.md'), CARD, 'utf8');
+
+  const rr = readCurrentRole(rroot, rroles);
+  ok(rr.ok && rr.name === '测试', '角色卡：读当前卡');
+  ok(rr.editable.heading === '二、我现在的样子', '角色卡：识别出可改节');
+  ok(sanitizeRoleName('../x') === '' && sanitizeRoleName('炒鸡圆子') === '炒鸡圆子', '角色卡：名字白名单防穿越');
+
+  const wr = writeSection2({ bridgeRoot: rroot, backupDir: path.join(tmp, 'rbk'), newBody: '新的第二节正文。'.repeat(10) });
+  ok(wr.ok === true, '角色卡：写第二节成功', wr.error || '');
+  const after = fs.readFileSync(path.join(rroles, '测试.md'), 'utf8');
+  ok(after.includes('AAA') && after.includes('BBB') && after.includes('> 引言'), '角色卡：其余节与文件头未动');
+  ok(after.includes('新的第二节正文'), '角色卡：目标节已替换');
+  ok(writeSection2({ bridgeRoot: rroot, backupDir: path.join(tmp, 'rbk'), newBody: '短' }).ok === false, '角色卡：拒绝过短');
+  ok(writeSection2({ bridgeRoot: rroot, backupDir: path.join(tmp, 'rbk'), newBody: 'x'.repeat(4000) }).ok === false, '角色卡：拒绝过长');
+  ok(writeSection2({ bridgeRoot: rroot, backupDir: path.join(tmp, 'rbk'), newBody: '   ' }).ok === false, '角色卡：拒绝空白');
+
+  // 2. 注入块的两条提醒
+  ok(roleNoticeLine({ role: { check: () => ({ changed: false }) } }) === '', '注入：角色卡没变不提醒');
+  ok(/角色卡变了/.test(roleNoticeLine({ role: { check: () => ({ changed: true, name: 'x', delta: 100, to: { mtimeMs: Date.now() } }) } })), '注入：变了有提醒');
+  const nowMs = Date.now();
+  ok(/你刚被压过/.test(compactionNoticeLine({ window: { lastCompaction: () => ({ at: nowMs - 3600e3 }) } }, nowMs)), '注入：压缩后提醒');
+  ok(compactionNoticeLine({ window: { lastCompaction: () => ({ at: nowMs - 10 * 3600e3 }) } }, nowMs) === '', '注入：超 6 小时不再提');
+
+  // 3. 未完成事项
+  const uf = path.join(tmp, 'uf-state');
+  fs.mkdirSync(uf, { recursive: true });
+  ok(listUnfinished(uf).active.length === 0, '未完成：初始空');
+  const ua = addUnfinished(uf, { what: '剪完白噪音' });
+  ok(ua.ok && ua.item.id === 'u_1', '未完成：记一条');
+  ok(addUnfinished(uf, { what: '' }).ok === false, '未完成：拒绝空');
+  ok(unfinishedNotice(uf) === '', '未完成：刚记不提醒');
+  const ufDoc = JSON.parse(fs.readFileSync(path.join(uf, 'unfinished.json'), 'utf8'));
+  ufDoc.active[0].startedAt = Date.now() - 4 * 3600e3;
+  fs.writeFileSync(path.join(uf, 'unfinished.json'), JSON.stringify(ufDoc, null, 2));
+  ok(/没干完的/.test(unfinishedNotice(uf)), '未完成：挂 4 小时提醒');
+  ok(unfinishedNotice(uf) === '', '未完成：当天只提一次');
+  ok(closeUnfinished(uf, ua.item.id, 'done').ok, '未完成：能收掉');
+  ok(listUnfinished(uf).historyCount === 1, '未完成：进了历史');
+
+  // 4. 时间线
+  const tlRoot = path.join(tmp, 'tl-root');
+  fs.mkdirSync(path.join(tlRoot, 'context', '2026-11'), { recursive: true });
+  fs.mkdirSync(path.join(tlRoot, 'diary'), { recursive: true });
+  fs.writeFileSync(path.join(tlRoot, 'context', '2026-11', '2026-11-29.s.md'),
+    '<!-- w -->\n【2026-11-29 纪要】\n\n一、凌晨（零点到两点）\n· 写完了第六回\n', 'utf8');
+  fs.writeFileSync(path.join(tlRoot, 'diary', '2026-11-29.md'), '## 01:36 · 有点累\n\n写了很多\n', 'utf8');
+  const tl = buildTimeline({ dataRoot: tlRoot, day: '2026-11-29' });
+  ok(tl.ok && tl.items.length >= 2, '时间线：抽到多条', `实际 ${tl.items.length} 条`);
+  ok(tl.items.some((x) => x.kind === '私聊'), '时间线：有私聊');
+  ok(tl.items.some((x) => x.kind === '日记'), '时间线：有日记');
+  ok(/这天你都干了什么/.test(renderTimeline(tl)), '时间线：能渲染');
+  ok(buildTimeline({ dataRoot: tlRoot, day: '2020-01-01' }).items.length === 0, '时间线：没数据的日子为空');
+
+  // ⭐ 2026-11-30 补：**真调一次工具本身**。
+  //    原来上面 5 条只测了 buildTimeline 函数，工具注册进 Map 但没有 execute 过。
+  //    结果 dfy_timeline 里写了个 `paths.memoryDir`（registerTools 作用域里根本没有 paths），
+  //    一调就 ReferenceError —— 自检照样全绿。这是典型的"测了函数没测入口"。
+  {
+    const reg2 = new Map();
+    const fakeCtx = { tools: { register: (t) => reg2.set(t.name, t) } };
+    const fakeFacade = {
+      paths: { dataRoot: tlRoot, memoryDir: path.join(tlRoot, 'memory'), stateDir: path.join(tlRoot, 'state') },
+    };
+    registerTools(fakeCtx, fakeFacade, () => {}, {});
+    const tool = reg2.get('dfy_timeline');
+    ok(Boolean(tool), '时间线：工具注册了');
+    // ⚠️ execute 的返回值是 { message } 这种富结果对象，不是裸字符串
+    //    （外面那层 tool() 包装做的），断言要看 message 字段。
+    const textOf = (r) => (typeof r === 'string' ? r : String(r?.message ?? r?.text ?? ''));
+    let out = null;
+    let threw = null;
+    try { out = await tool.execute({ day: '2026-11-29' }); } catch (e) { threw = e; }
+    ok(threw === null, '时间线：execute 不抛异常', threw ? String(threw?.message ?? threw) : '');
+    ok(/这天你都干了什么/.test(textOf(out)), '时间线：execute 真的出内容', textOf(out).slice(0, 40));
+    // 拿不到数据根目录时要明说，不能抛
+    const reg3 = new Map();
+    registerTools({ tools: { register: (t) => reg3.set(t.name, t) } }, { paths: {} }, () => {}, {});
+    let out3 = null;
+    let threw3 = null;
+    try { out3 = await reg3.get('dfy_timeline').execute({}); } catch (e) { threw3 = e; }
+    ok(threw3 === null && /不可用/.test(textOf(out3)), '时间线：没有 dataRoot 时给一句话而不是崩', textOf(out3).slice(0, 40));
+  }
+
+  // ⭐ 2026-12-01（方案 C）：写日记时顺手把当天时间线附给她。
+  //    她 11-29 的诉求是"同一天散成几段，我自己拼不回来"；dfy_timeline 早就做好了，
+  //    但她几乎不用（dfy_work_read 446 次 vs dfy_timeline 8 次）。
+  //    所以挂在写日记这个自然时机上，不用她记着调工具。
+  {
+    const dReg = new Map();
+    const dRoot = tlRoot;      // 复用上面造好的时间线数据根
+    const mkDiary = (over = {}) => {
+      const reg = new Map();
+      registerTools(
+        { tools: { register: (t) => reg.set(t.name, t) } },
+        {
+          paths: over.paths ?? { dataRoot: dRoot, memoryDir: path.join(dRoot, 'memory'), stateDir: path.join(dRoot, 'state') },
+          diary: {
+            write: (a) => ({ ok: true, date: a.date || '2026-11-29', created: false, sections: 1, bytes: 200 }),
+            read: () => ({ ok: true, empty: true }),
+            status: () => ({}),
+          },
+          window: { get: () => over.autoWindow ? { by: 'auto' } : null },
+        },
+        () => {},
+        {},
+      );
+      return reg.get('dfy_diary_write');
+    };
+    const textOf2 = (r) => (typeof r === 'string' ? r : String(r?.message ?? r?.text ?? ''));
+
+    const r1 = await mkDiary().execute({ text: '今天干了挺多', date: '2026-11-29' });
+    ok(/以下是 2026-11-29/.test(textOf2(r1)), '写日记：附上了当天时间线', textOf2(r1).slice(0, 50));
+    ok(/这天你都干了什么/.test(textOf2(r1)), '写日记：时间线内容真的在里面');
+
+    // 那天什么都没有 → 不该硬塞一段空时间线
+    const r2 = await mkDiary().execute({ text: 'x', date: '2020-01-01' });
+    ok(!/以下是/.test(textOf2(r2)), '写日记：没记录的日子不硬塞空时间线');
+
+    // 拿不到 dataRoot → 不崩，只给基础那一行
+    const r3 = await mkDiary({ paths: { dataRoot: '', memoryDir: '', stateDir: '' } }).execute({ text: 'x', date: '2026-11-29' });
+    ok(/^写好了/.test(textOf2(r3)) && !/以下是/.test(textOf2(r3)), '写日记：没有 dataRoot 也不崩');
+
+    // 和"昨天窗口是自动摘要"的提醒同时存在时，两个都要给
+    const r4 = await mkDiary({ autoWindow: true }).execute({ text: 'x', date: '2026-11-29' });
+    ok(/以下是/.test(textOf2(r4)) && /自动摘要/.test(textOf2(r4)), '写日记：时间线和摘要提醒同时出现');
+  }
+
+  // ⭐ 2026-12-01（老大定的第 2 条）：日记写完回报一个**时间锚点**，只一句。
+  //    为什么不给时刻清单：老大问过「像摘要一样加真实事件会不会太人机」——会。
+  //    给整张清单她就会照着写成台账。只给「今天几点有第一件事、现在几点」，
+  //    她自己一算就知道「我只有三小时半」，怎么写由她定。
+  //    阈值 240 分钟：短于这个数才额外提醒「别写上午下午」。
+  {
+    const todayKey = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+    const textOf2b = (v) => (typeof v === 'string' ? v : String(v?.message ?? JSON.stringify(v)));
+    const mkAnchor = (firstHour, firstMin) => {
+      const tmpA = fs.mkdtempSync(path.join(tmp, 'anchor-'));
+      for (const d of ['diary', 'works', 'memory', 'state', 'mailbox']) fs.mkdirSync(path.join(tmpA, d), { recursive: true });
+      const won = path.join(tmpA, 'works', 'x.md');
+      fs.writeFileSync(won, 'x', 'utf8');
+      const at = new Date(`${todayKey}T${String(firstHour).padStart(2, '0')}:${String(firstMin).padStart(2, '0')}:00`);
+      fs.utimesSync(won, at, at);
+      const reg = new Map();
+      registerTools(
+        { tools: { register: (t) => reg.set(t.name, t) } },
+        {
+          paths: { dataRoot: tmpA, memoryDir: path.join(tmpA, 'memory'), stateDir: path.join(tmpA, 'state') },
+          diary: {
+            write: () => ({ ok: true, date: todayKey, created: false, sections: 1, bytes: 200 }),
+            read: () => ({ ok: true, empty: true }),
+            status: () => ({}),
+          },
+          window: { get: () => null },
+        },
+        () => {},
+        { clock: () => new Date(todayKey+'T22:00:00').getTime() },
+      );
+      return { tool: reg.get('dfy_diary_write'), dir: tmpA };
+    };
+
+    const early = mkAnchor(21, 0);   // 很晚才开始 → 提醒
+    const outEarly = textOf2b(await early.tool.execute({ text: '写过' }));
+    ok(/今天你 21:00/.test(outEarly), '时间锚点：报出今天第一件事的时刻', outEarly.split('\n').find((l) => l.includes('今天你')) ?? '');
+    ok(/一天不长/.test(outEarly), '时间锚点：天太短时提醒别写上午下午');
+    fs.rmSync(early.dir, { recursive: true, force: true });
+
+    const full = mkAnchor(8, 30);    // 一整天 → 不啰嗦
+    const outFull = textOf2b(await full.tool.execute({ text: '写过' }));
+    ok(/今天你 08:30/.test(outFull), '时间锚点：一整天的日子也报时刻');
+    ok(!/一天不长/.test(outFull), '时间锚点：一整天就不提醒（省得每篇都念）');
+    fs.rmSync(full.dir, { recursive: true, force: true });
+  }
+
+  // 5. 只读模式（注册期过滤）
+  const mkCtx = () => {
+    const reg = new Map();
+    return { ctx: { tools: { register: (t) => reg.set(t.name, t) } }, reg };
+  };
+  const facadeProxy = new Proxy({}, { get: () => new Proxy(() => '', { get: () => () => '' }) });
+  const full = mkCtx();
+  registerTools(full.ctx, facadeProxy, () => {}, {});
+  const ro = mkCtx();
+  registerTools(ro.ctx, facadeProxy, () => {}, { readOnlyTools: true });
+  ok(full.reg.size === 49, '只读模式：正常模式 49 个', `实际 ${full.reg.size}`);
+  ok(ro.reg.size === 17, '只读模式：过滤后 17 个', `实际 ${ro.reg.size}`);
+  const leak = [...ro.reg.keys()].filter((n) => /write|save|forget|update|touch|close|pause|move|finalize|send|drop|settle|summarize/.test(n));
+  ok(leak.length === 0, '只读模式：没有写工具漏进来', leak.join(','));
+  ok(ro.reg.has('dfy_timeline') && ro.reg.has('dfy_role_read') && ro.reg.has('dfy_task_list'), '只读模式：只读工具都在');
 }
 
 console.log(`\n通过 ${pass} / 失败 ${fail}`);

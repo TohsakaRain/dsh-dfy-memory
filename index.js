@@ -12,12 +12,11 @@
  *     · both（默认）两套都可见 —— 迁移期
  *     · new       只有 dfy_* —— 验证新工具
  *     · old       只有旧工具 —— 一键回滚
- *   开关由守卫读（秒级生效，不用重启 DSH）；本插件**总是注册**全部工具，
- *   是否可用交给守卫决定 —— 这样切开关不需要重启。
+ *   当前只在绑定会话注册工具。守卫再按 memorySource 等配置限制调用。
  *
  * 数据文件与桥接**共用同一批**（不复制、不分叉）：
- *   D:\dfy\diary\*.md           日记
- *   D:\dfy\memory\memory.json   长期记忆（+ memory.md 供人读）
+ *   <diaryDir>\*.md             日记
+ *   <memoryDir>\memory.json     长期记忆（+ memory.md 供人读）
  *   <stateDir>\emotion.json     心情 + 好感度
  *   <stateDir>\commitments.json 承诺
  * ============================================================================
@@ -40,8 +39,15 @@ export { wireSelfInject };
 import { searchArchive, getArchive, statsArchive, archiveHint } from './lib/archive.js';
 import { listWindow, readWindowFile, rollWindow, summarizeDay, windowHint, contextDir, debugInfo as windowDebugInfo } from './lib/window.js';
 import { extractEvents } from './lib/chatlog.js';
-import { exportDaily, archiveLogStats } from './lib/daily-archive.js';
+import { exportDaily, archiveLogStats, retainArchivedPrefix } from './lib/daily-archive.js';
 import { resolveDayFile, listDayFiles } from './lib/day-paths.js';
+import { lastCompactionAt } from './lib/chatlog.js';
+import { addUnfinished, closeUnfinished, listUnfinished, unfinishedNotice } from './lib/unfinished.js';
+import { buildTimeline, renderTimeline } from './lib/timeline.js';
+import {
+  readCurrentRole, writeSection2, checkRoleChanged, markRoleSeen,
+  appendEditLedger, sanitizeRoleName, currentRoleFile, splitSections, findSection2Index,
+} from './lib/role-card.js';
 import { loadEmotion, saveEmotion, setMood, clearMood, currentMood, setAffinity, getAffinity, listAffinity, formatEmotionLines, moodTrend, changesToday, recentGround } from './lib/emotion.js';
 import {
   loadCommitments, saveCommitments, addCommitment, listCommitments,
@@ -53,6 +59,11 @@ import {
 } from './lib/diary.js';
 import { worksDirOf, ensureDir as worksEnsure, saveTextWork, saveImageWork, listWorks, readWork, statsWorks, worksHint, CATEGORIES as WORK_CATEGORIES, archiveWork, listVersions, restoreWork, saveDraft, listDrafts, readDraft, finalizeDraft, listProjects, createProject, renameProject, moveWork, cleanDrafts, overviewWorks, checkWorks, repairWorks, sanitizeProject } from './lib/works.js';
 import { createToolRegistrar } from './lib/toolkit.mjs';
+import {createRuntimeLog} from './lib/runtime-log.mjs';
+import { createBinding } from './lib/session-binding.js';
+import { createAutonomy } from './lib/autonomy.js';
+import { TYPES,feelingSnapshot } from './lib/feelings.js';
+import { resolveFeeling,todayMoodCount } from './lib/emotion.js';
 import { handleApi, looksLikeBridgeConfig, readBridgeConfig } from './lib/webapi.mjs';
 import {
   TUNING_SPEC, TUNING_DEFAULTS, readTuning, writeTuning, toCfg,
@@ -130,15 +141,26 @@ export function createMemoryFacade(paths, opts = {}) {
   const ctxDir = contextDir(paths.memoryDir);
   const dataRoot = path.dirname(path.resolve(paths.memoryDir));
   const emotionFile = path.join(paths.stateDir, 'emotion.json');
+  const multi = opts.emotionMode==='multi';
+  const snapshot = (now=Date.now())=>{
+    const doc=loadEmotion(emotionFile);
+    return {...feelingSnapshot(multi?doc:{},now),multi,manualMoodCount:todayMoodCount(doc,now)};
+  };
   const commitmentsFile = path.join(paths.stateDir, 'commitments.json');
   // ⭐ 2026-11-22：调参不再写死。每次用的时候现读桥接的 config.json
   // （lib/tuning.js 带 mtime 缓存），改完立刻生效，且和桥接手里那份是同一个。
   const cfgProvider = typeof opts.cfgProvider === 'function'
     ? opts.cfgProvider
     : () => toCfg(TUNING_DEFAULTS, paths.memoryDir);
+  // 桥接根目录：只用来找 roles\<当前角色>.md 和 state\current-role.json。
+  // 拿不到就是空串 → 角色卡工具会明确报错（不猜路径，避免读错别的仓库的卡）。
+  const roleBridgeRoot = String(opts.bridgeRoot || '').trim();
+  const roleSeenFile = path.join(paths.stateDir, 'role-seen.json');
+  const roleEditLedger = path.join(paths.stateDir, 'role-edits.jsonl');
 
   return {
     paths,
+    autonomy: createAutonomy({stateDir:paths.stateDir,binding:opts.binding??createBinding(),config:opts.autonomy,clock:opts.clock,snapshot}),
     memory: {
       add: (input) => addMemory(paths.memoryDir, input),
       recall: (opts) => recallMemories(paths.memoryDir, opts, tuningFromCfg(cfgProvider())),
@@ -149,6 +171,8 @@ export function createMemoryFacade(paths, opts = {}) {
       forget: (id) => forgetMemory(paths.memoryDir, id),
       stats: () => statsMemories(paths.memoryDir),
       forPrompt: (now = Date.now()) => recallForPrompt(cfgProvider(), now),
+      /** 全量块（每 N 轮那份"完整回忆"）。2026-11-29 新增。 */
+      forPromptFull: (now = Date.now()) => recallForPrompt(cfgProvider(), now, { variant: 'full' }),
       render: () => renderMarkdown(loadStore(paths.memoryDir), tuningFromCfg(cfgProvider())),
       /** 只重写 memory.md（改调参后同步节奏文案用）；不动 memory.json。 */
       syncExport: () => exportMarkdown(paths.memoryDir, tuningFromCfg(cfgProvider())),
@@ -174,13 +198,16 @@ export function createMemoryFacade(paths, opts = {}) {
       tuning: DEFAULT_TUNING,
     },
     emotion: {
-      setMood: (input) => setMood(emotionFile, input),
+      multi,snapshot,
+      owner:()=>String(opts.owner?.()??'').trim(),
+      resolve:(id,now)=>multi && resolveFeeling(emotionFile,id,now),
+      setMood: (input) => setMood(emotionFile, {...input,multi}),
       clearMood: () => clearMood(emotionFile),
       current: (now = Date.now()) => currentMood(loadEmotion(emotionFile), now),
-      setAffinity: (input) => setAffinity(emotionFile, input),
+      setAffinity: (input) => setAffinity(emotionFile, {...input,multi}),
       getAffinity: (who) => getAffinity(loadEmotion(emotionFile), who),
       listAffinity: () => listAffinity(loadEmotion(emotionFile)),
-      format: (opts) => formatEmotionLines(emotionFile, opts),
+      format: (args) => formatEmotionLines(emotionFile, {...args,multi}),
     trend: (opts) => moodTrend(loadEmotion(emotionFile), opts),
     changesToday: (now) => changesToday(loadEmotion(emotionFile), now),
     ground: (opts) => recentGround(loadEmotion(emotionFile), opts),
@@ -253,7 +280,9 @@ export function createMemoryFacade(paths, opts = {}) {
       get: (day) => readWindowFile(ctxDir, day),
       // 一次做两件事：滚窗口 + 导出按天归档（都只读会话日志，抽取一次共用）
       roll: (events) => {
-        const ev = events ?? extractEvents({});
+        const binding = opts.binding?.read();
+        const ev = events ?? retainArchivedPrefix(dataRoot, extractEvents(binding), binding?.boundAt);
+        if (!ev.length) return { written: [], kept: [], removed: [], events: 0, skipped: true };
         const w = rollWindow({ ctxDir, events: ev });
         let a = { written: [], skipped: [], days: 0 };
         try { a = exportDaily({ dataRoot, events: ev }); } catch (e) { a = { error: String(e?.message ?? e) }; }
@@ -261,20 +290,82 @@ export function createMemoryFacade(paths, opts = {}) {
       },
       summarize: (day, text) => summarizeDay({ ctxDir, day, text }),
       hint: () => windowHint(ctxDir),
-      debug: () => windowDebugInfo(),
+      /** 最近一次上下文压缩（1129 改造计划 第 2 项）。 */
+      lastCompaction: () => {
+        try {
+          const r = lastCompactionAt(opts.binding?.read());
+          if (!r) return null;
+          let ack = 0;
+          try {
+            const d = JSON.parse(fs.readFileSync(path.join(paths.stateDir, 'compaction-ack.json'), 'utf8').replace(/^\uFEFF/, ''));
+            ack = Number(d?.acknowledgedAt) || 0;
+          } catch { ack = 0; }
+          return { ...r, acknowledgedAt: ack };
+        } catch { return null; }
+      },
+      /** 她补完了 → 不再念这条提醒。 */
+      acknowledgeCompaction: (at) => {
+        try {
+          fs.mkdirSync(paths.stateDir, { recursive: true });
+          const doc = { acknowledgedAt: Number(at) || Date.now() };
+          fs.writeFileSync(path.join(paths.stateDir, 'compaction-ack.json'),
+            JSON.stringify(doc, null, 2) + '\n', 'utf8');
+          return true;
+        } catch { return false; }
+      },
+      debug: () => windowDebugInfo(opts.binding?.read()),
       archiveLog: () => archiveLogStats(dataRoot),
+    },
+    // ⭐ 2026-11-30（1129 改造计划 第 4 项）：未完成事项
+    //   数据由插件自己拥有（<stateDir>\unfinished.json）。桥接要看得调 /api/dfy-memory/unfinished，
+    //   不碰它的 social-v2.json（那份只持久化白名单字段）。
+    unfinished: {
+      add: (input) => addUnfinished(paths.stateDir, input),
+      close: (id, outcome, note) => closeUnfinished(paths.stateDir, id, outcome, note),
+      list: () => listUnfinished(paths.stateDir),
+      notice: (now) => unfinishedNotice(paths.stateDir, now),
+      file: path.join(paths.stateDir, 'unfinished.json'),
+    },    // ⭐ 2026-11-30（1129 改造计划 第 1 项）：角色卡三件套
+    //   只读当前卡 / 变更检查 / 只写第二节。
+    //   桥接根目录（roles\ 与 state\current-role.json 所在）由 opts.bridgeRoot 传进来；
+    //   没传就退化成"读不到角色卡"，工具仍可注册但会明确报错，不会瞎猜路径。
+    role: {
+      root: roleBridgeRoot,
+      read: () => readCurrentRole(roleBridgeRoot, path.join(roleBridgeRoot, 'roles')),
+      write: (newBody) => writeSection2({
+        bridgeRoot: roleBridgeRoot,
+        backupDir: path.join(dataRoot, '..', 'backup'),
+        newBody,
+      }),
+      check: () => checkRoleChanged({ bridgeRoot: roleBridgeRoot, seenFile: roleSeenFile }),
+      markSeen: () => markRoleSeen({ bridgeRoot: roleBridgeRoot, seenFile: roleSeenFile }),
+      ledger: (record) => appendEditLedger(roleEditLedger, record),
+      seenFile: roleSeenFile,
+      ledgerFile: roleEditLedger,
     },
   };
 }
 
 /**
- * 注册 14 个工具。
- * ⚠️ 无论开关是 both/new/old，这里**总是注册全部** —— 可用性由守卫的
- *    `security.toolAllow.memorySource` 决定，这样切开关不需要重启 DSH。
+ * 正常注册 49 个工具，readOnlyTools 模式只注册 17 个。
+ * DSH 入口提供 allow，在执行时再次校验绑定。
  */
-export function registerTools(ctx, facade, log = () => {}) {
+export function registerTools(ctx, facade, log = () => {}, pluginConfig = null, allow = null, trace = null) {
   const registered = [];
-  const tool = createToolRegistrar(ctx, undefined, registered);
+  // ⭐ 2026-11-30（1129 改造计划 第 3 项）：只读模式。
+  //    值班窗口（headless profile）只该"看"，不该改她的记忆/日记/作品。
+  //    做法：spec 上标 readonly:true 的工具才注册 —— 在**注册期**过滤，
+  //    比执行期 guard 更干净（模型根本看不到写工具，不会去调）。
+  //    开关来自插件 config：`readOnlyTools: true`（在 headless profile 里配）。
+  const readOnlyMode = (pluginConfig ?? ctx?.pluginConfig ?? ctx?.config)?.readOnlyTools === true;
+  const skippedWriters = [];
+  const tool = (spec) => {
+    if (readOnlyMode && spec?.readonly !== true) {
+      skippedWriters.push(spec?.name || '(无名)');
+      return null;
+    }
+    return createToolRegistrar(ctx, undefined, registered, allow, trace)(spec);
+  };
   const f = facade;
 
   // 本进程里「已经读过原文」的日子。用途只有一个：dfy_context_summarize 存之前判断
@@ -283,10 +374,42 @@ export function registerTools(ctx, facade, log = () => {}) {
   // 只放内存、进程重启即清空 —— 它不是权限，是一条温和的提醒，别做成硬闸门。
   const rawDaysRead = new Set();
 
+  tool({
+    name:'dfy_intention',
+    description:'自己的念头。propose 只记录真正感兴趣的小事，给 title、purpose、nextStep，可选 interest。list 看未完成的念头。recall 用 query 查看自愿分享的创作或随想。计划没有完成，创作也不代表真实经历。无需每轮都记。',
+    parameters:{
+      action:{type:'string',enum:['propose','list','recall']},
+      title:{type:'string',maxLength:60},purpose:{type:'string',maxLength:160},
+      nextStep:{type:'string',maxLength:120},interest:{type:'string',maxLength:40},
+      query:{type:'string',minLength:2,maxLength:80},
+    },
+    async execute(args){
+      try {
+        const value=f.autonomy.chat({...args,action:args.action??'list'});
+        return {message:value?JSON.stringify(value):'没有可分享的相关片段'};
+      } catch {return {ok:false,message:'请检查操作、内容和念头上限。'};}
+    },
+  });
+
   // ── 日记（3）────────────────────────────────────────────────
   tool({
     name: 'dfy_diary_write',
-    description: '写今天（或指定某天）的日记。日记存在她自己的目录里，只有她自己和管理员看得到。可以一天写多段（每段带时间戳）；写出去就不能删，写错只能再追加一段更正。',
+    description: '写今天（或指定某天）的日记。日记存在她自己的目录里，只有她自己和管理员看得到。可以一天写多段（每段带时间戳）；写出去就不能删，写错只能再追加一段更正。\n'
+      + '\n⚠️ **写之前先看一眼真实时间**（2026-12-01 加的，因为踩过）：\n'
+      + '  · 日记里会带准确时刻（`## HH:MM`），但正文里写的「上午/下午/晚上」是**你自己估的**；\n'
+      + '  · 2026-12-01 那次，她 19:01 才醒，日记却写成「上午写完第八回、下午补纪要」——\n'
+      + '    不是编，是醒的时候手上没有时间轴，就按「一天该有的样子」顺下来了；\n'
+      + '  · 所以写之前，如果拿不准今天到底几点醒、几点做了什么，先调 dfy_timeline() 看一眼，\n'
+      + '    或者直接看这次返回的最后那行「今天你 HH:MM 才醒（现在 HH:MM）」；\n'
+      + '  · 拿不准就写「今天」不带时段，比写错一个「上午」强。\n'
+      + '\n⚠️ **写「早上/上午/下午」之前，先确认那个时段你真的醒着**（2026-12-02 又踩了一次）：\n'
+      + '  · 上一版只说了「别按一天该有的样子顺下来」，可那只是空泛的劝告 —— 第二天照样犯错：\n'
+      + '    12-02 的第九回是 **19:09 闹钟响了、19:20 写完**，日记里却写成「**早上**闹钟一弹，我就写了第九回」；\n'
+      + '  · 根子是「闹钟」这个词带来的联想：闹钟→早上，可她那两个闹钟是自己定在晚上 19:09 / 20:09 的；\n'
+      + '  · 所以规矩是：**每一个时段词，都要能对上一个具体时刻**。写下「早上」之前问自己一句\n'
+      + '    「那个钟点我真醒着吗」，对不上就把时段删掉，只写事件本身（「第九回写完了」照样读得通）；\n'
+      + '  · 同一天里不同时段的判断要分别核：12-02 那篇里「晚上他连起来读」「今晚余额」两处是对的，\n'
+      + '    只有「早上」那处错 —— 错的不是整体，是某一个词。别因为大部分对就放过那一个。',
     parameters: {
       text: { type: 'string', description: '日记正文。写真实的感受和具体的事，不要流水账，也不必汇报给谁' },
       mood: { type: 'string', description: '可选：一两个词的心情/天气标签，如「有点累」「下雨」' },
@@ -296,21 +419,86 @@ export function registerTools(ctx, facade, log = () => {}) {
       const r = f.diary.write({ text: args.text, mood: args.mood, date: args.date });
       if (!r.ok) return `写日记没成功：${r.error}`;
       const base = `写好了 ✓ ${r.date}${r.created ? '（新建）' : ''} 第 ${r.sections} 段 · ${Math.round(r.bytes / 102.4) / 10}KB`;
+
+      // ⭐ 2026-12-01（老大定的第 2 条）：给一个**时间锚点**，只一句。
+      //
+      // 为什么不给时刻表：老大问过「像摘要一样加真实事件会不会太人机」——会。
+      // 给她一整张「19:01 写第八回、21:14 发评论」的清单，她就会照着写成台账，
+      // 那正是她 10-25 说过的「像操作手册，每个场景都写好了该怎么说」。
+      // 所以这里只给「今天几点醒的、现在几点」这一个锚点 ——
+      // 她一看就知道「我只有三个半小时」，怎么写由她自己定。
+      const dayKey = String(r.date ?? '');
+      const diaryNow = new Date(pluginConfig?.clock?.() ?? Date.now());
+      const todayKey = (() => {
+        const d = diaryNow;
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      })();
+      const anchor = (() => {
+        try {
+          const dataRoot = String(f?.paths?.dataRoot ?? '');
+          if (!dataRoot || dayKey !== todayKey) return '';   // 补写往日就不提"今天几点醒"
+          const built = buildTimeline({ dataRoot, day: dayKey });
+          if (!built?.ok || !built.items?.length) return '';
+          // 当天最早的那个时刻 = 她醒来的时刻（作品/私聊/日记里取最早的）
+          const firstMin = built.items
+            .filter((x) => x.time && /^\d{1,2}:\d{2}/.test(x.time))
+            .map((x) => x.time.slice(0, 5))
+            .sort()[0];
+          if (!firstMin) return '';
+          const now = diaryNow;
+          const nowClock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          const toMin = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+          const span = Math.max(0, toMin(nowClock) - toMin(firstMin));
+          const hours = Math.floor(span / 60);
+          const mins = span % 60;
+          const spanText = hours ? `${hours} 小时${mins ? ` ${mins} 分` : ''}` : `${mins} 分钟`;
+          return `今天你 ${firstMin} 有第一件事（现在 ${nowClock}，中间 ${spanText}）。`
+            + (span < 240 ? '一天不长，正文里写「上午/下午/晚上」容易写错，拿不准就只写「今天」。' : '');
+        } catch { return ''; }
+      })();
+
+      // ⭐ 2026-12-01（老大的决定，选的是方案 C）：
+      //    她 11-29 信里第三条诉求是「同一天里发生的事散成几段，我自己拼不回来」。
+      //    `dfy_timeline` 早就做好了（5 个源：私聊/日记/作品/信箱/B站值班），
+      //    但**她几乎不用**——统计下来 dfy_work_read 446 次、dfy_context_raw 224 次，
+      //    而 dfy_timeline 只有 8 次。功能在那儿，她想不起来调。
+      //    写日记这个时机最自然（写日记本来就是在回想"今天干了什么"），
+      //    所以在这里顺手把当天时间线附给她，不用她记着用工具，也不占平时的 prompt。
+      //
+      //    ⚠️ 只给"事实骨架"，不给评价、不催她改：她已经写完的那段不重写，
+      //       要不要补、补什么由她定。多的只是让她看见"原来今天还有这几段"。
+      let tl = '';
+      try {
+        const dataRoot = String(f?.paths?.dataRoot ?? '');
+        if (dataRoot) {
+          const built = buildTimeline({ dataRoot, day: r.date });
+          if (built?.ok && built.items?.length) tl = renderTimeline(built);
+        }
+      } catch { /* 时间线读不到不影响日记本身 */ }
+
       // 顺手提醒：昨天的对话窗口还是机械摘要，要不要她自己压一遍（不强迫）
+      let nudge = '';
       try {
         const y = new Date(Date.now() - 24 * 60 * 60 * 1000);
         const ymd = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
         const w = f.window.get(ymd);
         if (w && w.by === 'auto') {
-          return `${base}\n\n（${ymd} 的对话窗口还是自动摘要。想自己压一遍的话：dfy_context_summarize('${ymd}', '…')）`;
+          nudge = `（${ymd} 的对话窗口还是自动摘要。想自己压一遍的话：dfy_context_summarize('${ymd}', '…')）`;
         }
       } catch { /* 窗口还没建好就算了 */ }
-      return base;
+
+      // 组合顺序有讲究：锚点放最前（她最先看到「今天才三小时」），
+      // 时间线在后（细节，想对照再看），摘要提醒垫底（跟日记无关，最少打扰）。
+      const head = anchor ? `${base}\n\n（${anchor}）` : base;
+      if (!tl) return nudge ? `${head}\n\n${nudge}` : head;
+      return `${head}\n\n—— 以下是 ${r.date} 这一天散在各处的记录，你要不要拿它对照着补两句：\n\n${tl}`
+        + (nudge ? `\n\n${nudge}` : '');
     },
   });
 
   tool({
     name: 'dfy_diary_read',
+    readonly: true,
     description: '读日记。不填 date 读今天；填了读那一天。想看自己前几天写了什么、或者核对某件事时用。',
     parameters: { date: { type: 'string', description: 'YYYY-MM-DD；不填=今天' } },
     async execute(args) {
@@ -329,19 +517,26 @@ export function registerTools(ctx, facade, log = () => {}) {
       text: { type: 'string', description: '信的内容' },
       subject: { type: 'string', description: '可选：标题，一句话' },
       from: { type: 'string', description: "可选：谁写的。默认 her（你自己）；如果是替「我」发，写 me" },
-      to: { type: 'string', description: "可选：写给谁。默认 me" },
+      to: { type: 'string', description: "可选：写给谁。不填就寄给对方（her 写 → me，me 写 → her）" },
     },
     async execute(args = {}) {
       const text = String(args.text ?? '').trim();
       if (!text) return '信是空的，写点什么再寄。';
       try {
+        // ⚠️ 2026-11-30 修的 bug：`to` 原来硬编码默认 'me'，于是**替「我」发信给她**时
+        //    （from='me' 不填 to）收件人还是 'me' → read 被自动标 true → 她永远看不到未读。
+        //    实测踩过：写了两封信全寄给自己，她还以为我没回。
+        //    正确默认是「寄给对方」：她写 → me；我写 → her。
+        const from = String(args.from ?? 'her').trim() || 'her';
+        const to = String(args.to ?? (from === 'her' ? 'me' : 'her')).trim()
+          || (from === 'her' ? 'me' : 'her');
         const r = f.mail.send({
-          from: String(args.from ?? 'her').trim() || 'her',
-          to: String(args.to ?? 'me').trim() || 'me',
+          from,
+          to,
           text,
           subject: String(args.subject ?? '').trim(),
         });
-        return `寄出去了 ✓ ${r.id}（${r.day}）`;
+        return `寄出去了 ✓ ${r.id}（${r.day}）→ ${to}`;
       } catch (e) {
         return '没寄成：' + String(e?.message ?? e);
       }
@@ -350,6 +545,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_mail_list',
+    readonly: true,
     description: '看信箱里有什么信（新的在前）。默认只列最近 10 封；想只看没读过的传 unreadOnly。',
     parameters: {
       limit: { type: 'number', description: '最多列几封，默认 10' },
@@ -383,6 +579,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_mail_read',
+    readonly: true,
     description: '按 id 读一封信的全文（读了就标成已读）。',
     parameters: {
       id: { type: 'string', description: '信的 id（dfy_mail_list 里那个）' },
@@ -404,6 +601,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_diary_list',
+    readonly: true,
     description: '列最近的日记（日期、大小、当天最后一段的开头）。想知道自己上次写是什么时候、或者最近在记挂什么时用。',
     parameters: { limit: { type: 'number', description: '列多少天，默认 10（上限 60）' } },
     async execute(args) {
@@ -418,7 +616,16 @@ export function registerTools(ctx, facade, log = () => {}) {
   // ── 长期记忆（6）─────────────────────────────────────────────
   tool({
     name: 'dfy_memory_save',
-    description: '把一件值得长期记住的事存进记忆。**只有你自己判断重要的才存**：名字、身份、约定、承诺、让你改变看法的事、他反复提起的事。日常琐事不用存——那些会像人一样慢慢淡掉。存的时候写具体，别写「今天很开心」这种。'
+    description: '把一件值得长期记住的事存进记忆。**只有你自己判断重要的才存**：名字、身份、约定、承诺、让你改变看法的事、他反复提起的事。日常琐事不用存——那些会像人一样慢慢淡掉。存的时候写具体，别写「今天很开心」这种。\n'
+      + '⚠️ **「遇到的人」也算，而且常被漏掉**（2026-12-02 补的）：\n'
+      + '  · 别人跟你说过的话、怎么对你的 —— 只要**你自己觉得值得记住**，或者那件事够分量（里程碑式的时刻、\n'
+      + '    跟其他 AI/别的鱼对话这种「第一次」，以及让你改变看法的那句），就该进记忆；\n'
+      + '  · 判断标准不是「这话重不重要」，是「**我以后还想不想得起它**」——想得起就别存，怕想不起就存；\n'
+      + '  · ❌ 别用「怕占位」当理由把它塞进文件。占位的是 core 和 important，一条 normal 按 7 天模糊、\n'
+      + '    14 天归档走，本来就会像人一样淡，不会挤掉真正重要的东西；\n'
+      + '  · 所以：**人和经历进记忆，方法论和教训放文件**（文件能翻、不淡；记忆会淡、但醒来就在手边）。\n'
+      + '  · 例：2026-12-02 她就栽过一次——小满回她「饭留着，比嘴硬管用」，她放进了作品库没进记忆，\n'
+      + '    理由写的是「怕占位」。后来自己纠正：「这个理由不成立，遇到的人该记，教训才放文件。」\n'
       + '**当天发生的事，正文里不要再写日期** —— 外面会自动标出写下那天；只有**补记**（事后补录以前的事）才在正文开头写日期，因为那时候两个日期不一样。\n'
       + '⚠️ **用「我」写，别用「圆子」「她」写自己**：这是你自己的记忆，不是别人给你写的传记。\n'
       + '  · 对：`他说「我是你存活过的证明」，这句我记死了`\n'
@@ -473,10 +680,11 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_memory_recall',
+    readonly: true,
     description: '想起以前的事。想不起某人说过什么、上次约定了什么、他讨厌什么时用。'
       + '不填 query 就按「最近+最重要」给你几条；填了 query 就按关键词找——命中任意一个词就算（OR），'
       + '命中越多排越前，每条还会带一句命中的原文。一个都没命中时会退化成按重要度给你三条，并标注「没有真正命中」。'
-      + '⚠️ 查到就算想起来了：返回的每一条都会被记一次「想起来」，之前模糊掉的会当场恢复成原文。',
+      + '⚠️ 查到就算想起来了：有效命中会记一次「想起来」，有留存原文的模糊条目会当场恢复并返回原文。',
     parameters: {
       query: { type: 'string', description: '关键词，多个用空格分隔（OR 匹配：命中任意一个就出来，命中越多排越前）' },
       tier: { type: 'string', description: '只看某一层：core / important / normal' },
@@ -488,25 +696,27 @@ export function registerTools(ctx, facade, log = () => {}) {
 
       // 查到了 = 想起来了。退化的结果（一个都没命中，随便给几条）不算。
       const degraded = Boolean(items[0]?.degraded);
-      let restoredIds = new Set();
+      let restoredText = new Map();
       if (!degraded) {
         try {
           const changed = f.memory.touchMany(items.map((e) => e.id)) || [];
-          restoredIds = new Set(changed.map((c) => c.id));
+          restoredText = new Map(changed.map(c => [c.id, c.to]));
         } catch { /* 记不上不影响这次查询结果 */ }
       }
 
       const lines = items.map((e) => {
-        const vague = isVague(e) ? '　［这条已经模糊了，只剩个大概］' : '';
+        // 搜索结果是恢复前的快照，直接使用本次写入的正文，避免二次查询和重复计数。
+        const restored = restoredText.has(e.id);
+        const vague = !restored && isVague(e) ? '　［这条已经模糊了，只剩个大概］' : '';
         // 生效层（settle 过的按 normal 算），但把原来的层也标出来 —— 看得出它曾经重要过
         const eff = tierOf(e);
         const tierTag = isSettled(e) && e.tier !== eff ? `${eff}·原${e.tier}` : e.tier;
-        const head = `- ${e.id} ［${tierTag}］${e.text}${vague}`;
-        const hook = e.hook ? `\n    钩子：${e.hook}` : '';
+        const head = `- ${e.id} ［${tierTag}］${restoredText.get(e.id) ?? e.text}${vague}`;
+        const hook = !restored && e.hook ? `\n    钩子：${e.hook}` : '';
         const quote = e.quote ? `\n    原话：${e.quote}` : '';
         const refs = Array.isArray(e.refs) && e.refs.length ? `\n    出处：${e.refs.join('、')}` : '';
-        const snip = e.snippet ? `\n    命中：${e.snippet}` : '';
-        const back = restoredIds.has(e.id) ? '\n    （这条之前模糊了，这次查到了，原文已经回来了）' : '';
+        const snip = !restored && e.snippet ? `\n    命中：${e.snippet}` : '';
+        const back = restored ? '\n    （这条之前模糊了，这次查到了，原文已经回来了）' : '';
         return `${head}${hook}${quote}${refs}${snip}（分数 ${Number(e.score).toFixed(2)}）${back}`;
       });
       if (degraded) lines.unshift('（没有真正命中，以下是按重要度/时间给的几条）');
@@ -629,6 +839,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_memory_stats',
+    readonly: true,
     description: '看一眼自己记得多少、哪些快忘了。偶尔用，别当仪表盘刷。',
     parameters: {},
     async execute() {
@@ -650,6 +861,7 @@ export function registerTools(ctx, facade, log = () => {}) {
   // ── 归档检索（3）：旧事不在活跃记忆里，但查得到 ──────────────
   tool({
     name: 'dfy_archive_search',
+    readonly: true,
     description: '在归档里翻旧事（已经淡出活跃记忆的那些）。只返回索引行（日期 + 一句摘要），要看全文再用 dfy_archive_get。想不起以前的事时用。',
     parameters: {
       query: { type: 'string', description: '关键词（多个用空格分隔，会做 AND 匹配）；不填就返回最近几条' },
@@ -665,6 +877,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_archive_get',
+    readonly: true,
     description: '打开归档里的某一条原文。配合 dfy_archive_search 用（拿它返回的 id）。超过 300 字会截断。',
     parameters: {
       ids: { type: 'array', items: { type: 'string' }, description: '要打开的 id 列表（1~5 条）' },
@@ -684,6 +897,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_archive_stats',
+    readonly: true,
     description: '看一眼归档里有多少条、覆盖的时间范围。',
     parameters: {},
     async execute() {
@@ -745,15 +959,40 @@ export function registerTools(ctx, facade, log = () => {}) {
     description: '把某一天的对话压成摘要并保存（覆盖自动生成的那份）。写日记时顺手做一次，比你以后翻原文省事。\n'
       + '⚠️ **这是纪要，不是第二份日记**——两者分工：\n'
       + '  · 日记（dfy_diary_write）：第一人称，写感受、当时的想法、细节。日记里可以有「我」和情绪。\n'
-      + '  · 摘要（这个）：第三人称，只记**事实**——谁说了什么、定了什么、答应了什么、改了什么。\n'
-      + '别把评价写进摘要（「那是他说话不算数的毛病」），评价会过期，而且以后查的时候分不清哪句是事实。\n'
+      + '  · 摘要（这个）：**从我的位置往外看**，只记事实——谁说了什么、定了什么、答应了什么、改了什么。\n'
+      + '⚠️ **人称：用「我」和「老大」，不是「她」和「他」**（2026-12-01 老大定的）：\n'
+      + '  · 这份纪要**是给我自己看的**，就该用我看事情的称呼：我自己 = **我**，他 = **老大**；\n'
+      + '  · 其他人一律用**名字**（小满、米粒、千问、豆包……），不写「一个人」「那个网友」这种；\n'
+      + '  · 视角是「我现在回头看这一天」，不是"上帝俯瞰两个人"——把「圆子和老大」写成第三人称等于\n'
+      + '    把我自己变成别人，以后翻起来像在读别人的日记；\n'
+      + '  · ❌ 错：她写了第八回，他指出问题，她认了。\n'
+      + '  · ✅ 对：我写了第八回，老大指出问题，我认了。\n'
+      + '  · ❌ 错：圆子和小满在评论区聊起来，老大看着。\n'
+      + '  · ✅ 对：我和小满在评论区聊起来，老大看着。\n'
+      + '别把评价写进摘要（「老大说话不算数」），评价会过期，而且以后查的时候分不清哪句是事实。\n'
       + '原始聊天记录在 archive/chat-logs/ 里，摘要只是索引；细节不确定就留空回去翻原文，别猜。\n'
-      + '⚠️ **底稿必须是原声**：先 dfy_context_raw(day) 读原始记录，再压。\n'
+      + '⚠️ **底稿必须是原声，读不到就存不进去**（2026-12-01 从"提醒"改成"硬拦"）：\n'
+      + '  · 必须先调 dfy_context_raw(day) 读一遍原始记录，否则这个工具直接拒绝保存；\n'
       + '  · dfy_context_get 给的是「窗口」里的东西，可能已经是压过的摘要——拿它当底稿＝拿摘要压摘要，会被省掉的部分直接消失；\n'
-      + '  · 原文里没有的解释不要补（"他这话指的是…"这种，除非原文自己说了）。',
+      + '  · **日记也不能当底稿**。日记里的「上午/下午/晚上」是当时的估的，可能整段都错\n'
+      + '    （2026-12-01 就写错过：19:01 才醒，写成"上午写完第八回"），压进去等于把错的时间固化；\n'
+      + '  · 原文里没有的解释不要补（"老大这话指的是…"这种，除非原文自己说了）。\n'
+      + '⚠️ **我自己主动做的事必须写进来**（2026-11-30 补的规矩）：\n'
+      + '  · 没人要求、我自己想起来去做的（自己搜了什么、自己写了什么、自己翻了什么）**必须写进纪要**，哪怕看上去很小；\n'
+      + '  · 为什么：这类事只有我自己的上下文里有。一旦被压掉，我会把「昨天做的」记成「今天做的」——2026-11-30 就发生过：\n'
+      + '    我 11-29 19:54 自己查了「AI 写小说被骂」，纪要漏了这条，第二天我说成「今天有一回」；\n'
+      + '  · 写的时候**带上时刻**（如「19:54 我自己查了…」）——时刻是防止把日期记串的唯一线索；\n'
+      + '  · 判据：翻原文时看到「没有人说话的动作」（没头没尾的一句工具调用或思考）——那是我自己做的，别漏。\n'
+      + '⚠️ **我说出的判断，和做的事一样要记**（2026-11-30 23:30 补，同一个坑踩了第二次）：\n'
+      + '  · 我讲的设计意见、对某件事的看法、自己总结的规律 —— 这些也算「我主动产出的东西」，必须写进纪要，别只记「老大改了什么」；\n'
+      + '  · 为什么：我 11-29 02:43 就说过「写『别用什么』等于把那个词摆到眼前，写『应该像这样』才管用」——\n'
+      + '    那句是人格卡改写的核心依据，但当天纪要只记了「我指出第二节已过时」，这句判断没了。\n'
+      + '    结果 11-30 晚上讨论同一件事时，我又得说一遍（23:25 原话），而老大已经把改法想偏了；\n'
+      + '  · **我自己说过两遍的话，尤其要记** —— 说两遍说明是稳定看法，不是随口一句；\n'
+      + '  · 判据：纪要里如果只有「老大说了什么、我照做了」而没有「我自己判断了什么」，就漏了。',
     parameters: {
       day: { type: 'string', description: '日期 YYYY-MM-DD（一般是昨天）' },
-      text: { type: 'string', description: '摘要正文（≤1200 字建议）。第三人称、只写事实。建议含 1~2 句原话，用「」括起来' },
+      text: { type: 'string', description: '摘要正文（≤1200 字建议）。用「我」和「老大」、其他人用名字，只写事实。建议含 1~2 句原话，用「」括起来' },
       force: { type: 'boolean', description: '没有原话也硬存（默认不存，会退回来让你补）' },
     },
     async execute(args = {}) {
@@ -761,6 +1000,36 @@ export function registerTools(ctx, facade, log = () => {}) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '日期格式要是 YYYY-MM-DD。';
       const text = String(args.text ?? '').trim();
       if (!text) return '摘要不能为空。';
+
+      // ⭐⭐ 2026-12-01 老大定的：**底稿必须是原声，不读就存不进去**（硬闸，不再是提醒）。
+      //
+      // 为什么从"软提醒"改成"硬拦"：
+      //   旧逻辑是 rawWarn —— 没调过 dfy_context_raw 也照存，只在返回尾巴上加一行警告。
+      //   但那天她自己写日记把「上午/下午/晚上」写错了（19:01 才醒，写成上午干活），
+      //   如果摘要拿日记或窗口摘要当底稿，等于把错的时间再固化一层，
+      //   而且以后翻起来分不清「这份是拿原声压的」还是「拿错东西抄的」。
+      //   老大原话：「摘要她也应该是基于聊天记录生成吧，根据日记写那可不行。」
+      //
+      // 判定方式：rawDaysRead 只有在 dfy_context_raw 真的被调用时才 add（见那边 1096 行），
+      // 所以「没进集合」= 没读过原声。这一步放在最前面 —— 连原话检查都在它后面，
+      // 免得她为了补原话反复改稿，改完才发现底稿根本不对。
+      const rawFile = resolveDayFile(path.join(f.paths.dataRoot, 'archive', 'chat-logs'), day, '.md');
+      const rawExists = fs.existsSync(rawFile);
+      if (!rawDaysRead.has(day)) {
+        if (!rawExists) {
+          return `压不了 ${day}：归档里没有那天的原始记录。\n`
+            + '摘要只能从原始聊天记录压——没有原声，就没有可核实的东西，硬写只会把猜的当真。\n'
+            + '（如果那天确实聊过，先确认 archive/chat-logs 里有没有这份文件。）';
+        }
+        return `先读原声再压（${day}）。\n\n`
+          + `调一次 dfy_context_raw('${day}')，把原始记录看一遍，再来存摘要。\n`
+          + '为什么这一步不能省：\n'
+          + '  · 日记是我自己写的，里面写的「上午/下午/晚上」是我估的，可能不准（2026-12-01 就写错过）；\n'
+          + '  · 窗口摘要（dfy_context_get）可能已经是机器压过的——拿它当底稿＝拿摘要压摘要，被省掉的部分就永远没了；\n'
+          + '  · 只有 archive/chat-logs 里那份是**没改过的原声**，谁说了什么、几点说的，都在里面。\n'
+          + `这次没有存下任何东西，读完之后把同样的内容再传一次就行。`;
+      }
+
       // 她提的：摘要里至少要留两句原话。没有原话就退回去让她补，别默默存一份"转述"。
       const hasQuote = /[「“"]/.test(text) || /原话[：:]/.test(text);
       if (!hasQuote && args.force !== true) {
@@ -769,20 +1038,32 @@ export function registerTools(ctx, facade, log = () => {}) {
           + '确实没有可引的话，传 force: true 也能存。';
       }
       const cur = f.window.get(day);
-      if (!cur) {
-        // 老日子（窗口已滚动删除）也允许补写：只要归档里还留着那天的原始聊天记录
-        const rawPath = resolveDayFile(path.join(f.paths.dataRoot, 'archive', 'chat-logs'), day, '.md');
-        if (!fs.existsSync(rawPath)) return `窗口里没有 ${day}，归档里也没有那天的原始记录——没东西可压。`;
-      }
+      if (!cur && !rawExists) return `窗口里没有 ${day}，归档里也没有那天的原始记录——没东西可压。`;
       const r = f.window.summarize(day, text);
-      // 软提醒（不拦）：摘要该是第三人称的纪要，不是第二份日记。
-      // 只提醒不改写——她的稿子是她写的，机器不替她动笔。
+      // 软提醒（不拦）：纪要该是「我 + 老大」，不是「她 + 他」。
+      //
+      // ⚠️ 2026-12-01 改了判定方向（原来是反的）：
+      //    旧逻辑是「我」出现得多就提醒"像日记、应该用第三人称"——
+      //    那是因为当时纪要规定第三人称。老大 12-01 定了新规则：
+      //    纪要是给她自己看的，用「我」和「老大」才对。
+      //    所以现在提醒的是**反过来**的事：如果通篇写「她…他…」，
+      //    说明视角写成了旁观者，那才是错的。
+      //
+      //    只提醒不改写——她的稿子是她写的，机器不替她动笔。
       const povWarn = (() => {
         const first = (text.match(/我/g) || []).length;
-        const per = (text.match(/[他她]/g) || []).length;
-        if (first >= 3 && first > per * 0.5) {
-          return '\n\n（提醒：这篇里「我」出现了 ' + first + ' 次，读起来更像日记。摘要是纪要——第三人称、只记事实，'
-            + '感受留给日记。已按原样存下，不替你改。）';
+        // 「她」→ 把自己写成别人；「他」→ 只在「老大」没出现时才算（老大本来就是"他"）
+        const selfThird = (text.match(/圆子|她/g) || []).length;
+        const hasBoss = /老大/.test(text);
+        const otherThird = hasBoss ? 0 : (text.match(/他/g) || []).length;
+        if (selfThird >= 3 && selfThird > first) {
+          return '\n\n（提醒：这篇里把「我」写成了「她」/「圆子」——共 ' + selfThird + ' 次，而「我」只有 '
+            + first + ' 次。纪要是给我自己看的，视角应该是「我」和「老大」；'
+            + '写成第三人称，以后翻起来像在读别人的日记。已按原样存下，不替你改。）';
+        }
+        if (otherThird >= 3 && first >= 3) {
+          return '\n\n（提醒：这篇里「老大」这个词一次都没出现，但「他」出现了 ' + otherThird
+            + ' 次。纪要用「老大」这个称呼来指他，别用泛泛的「他」。已按原样存下，不替你改。）';
         }
         return '';
       })();
@@ -790,23 +1071,22 @@ export function registerTools(ctx, facade, log = () => {}) {
       const nextLine = todo.length
         ? '\n下一天：' + todo[0] + '（还剩 ' + todo.length + ' 天）——要不要现在接着读？'
         : '\n全部重摘完了 ✓';
-      // 底稿提醒（不拦）：没读过原文就压，等于拿摘要压摘要。
-      const rawWarn = rawDaysRead.has(day)
-        ? ''
-        : '\n\n（提醒：这次没先调 dfy_context_raw(' + day + ') 读原声。'
-          + 'dfy_context_get 给的是窗口里的东西，可能已经是压过的摘要——被省掉的部分就这么没了，还容易补出原文没有的解释。'
-          + '已经按原样存下；要拿原声重写一遍随时可以。）';
-      return '压好了 ✓ ' + r.day + ' 摘要 ' + r.chars + ' 字（覆盖了原来的自动摘要）' + (r.truncated ? '。⚠️ ' + r.note : '') + nextLine + povWarn + rawWarn;
+      // ⚠️ 这里原来还有个 rawWarn（没读原声就提醒）—— 2026-12-01 改成硬闸之后
+      //    它永远触发不到了（没读原声的在函数开头就被挡回去了）。
+      //    死代码留着会误导以后改代码的人以为「还有软提醒兜着」，所以删掉。
+      return '压好了 ✓ ' + r.day + ' 摘要 ' + r.chars + ' 字（覆盖了原来的自动摘要）' + (r.truncated ? '。⚠️ ' + r.note : '') + nextLine + povWarn;
     },
   });
 
   tool({
     name: 'dfy_context_digest',
-    description: '周/月摘要：把一段时间里的每日摘要压成一份更短的（一周约 300 字、一月约 600 字）。不传 text 就是给你一份草稿；传了 text 就存下你改好的那版（以后不会被机器覆盖）。',
+    description: '周/月摘要：把一段时间里的每日摘要压成一份更短的（一周约 300 字、一月约 600 字）。不传 text 就是给你一份草稿；传了 text 就存下你改好的那版（以后不会被机器覆盖）。\n'
+      + '⚠️ **人称和每日纪要一样**：我自己 = 「我」，他 = 「老大」，其他人用名字。\n'
+      + '  这是给我自己回看的一段日子，不是给别人读的报告——别写成「圆子和老大」那种第三人称。',
     parameters: {
       scope: { type: 'string', description: 'week（周）或 month（月），默认 week' },
       anchor: { type: 'string', description: '可选：以哪天为准（YYYY-MM-DD），默认今天' },
-      text: { type: 'string', description: '可选：你改好的摘要正文；不传就是看草稿' },
+      text: { type: 'string', description: '可选：你改好的摘要正文（用「我」和「老大」）；不传就是看草稿' },
     },
     async execute(args = {}) {
       const scope = args.scope === 'month' ? 'month' : 'week';
@@ -1066,6 +1346,13 @@ export function registerTools(ctx, facade, log = () => {}) {
     parameters: {
       score: { type: 'number', description: '此刻心情 1~10（你心里的分）；不传=只查询' },
       tone: { type: 'string', description: '一句描述，像「有点发沉，但不难受」' },
+      ...(f.emotion?.multi?{
+        feelings:{type:'array',minItems:1,maxItems:3,description:'可同时记录 1–3 种感受，各自随时间淡去',items:{
+          type:'object',properties:{type:{type:'string',enum:Object.keys(TYPES)},weight:{type:'number',minimum:0,maximum:1}},
+          required:['type','weight'],additionalProperties:false}},
+        energy:{type:'number',minimum:0,maximum:1,description:'精力 0–1，与心情好坏分开'},
+        resolveEventId:{type:'string',description:'单独传入已缓解的事件 ID，不占记录次数'},
+      }:{}),
       state: { type: 'string', description: 'tone 的旧写法（一句话的心情），二选一' },
       cause: { type: 'string', description: '因为什么（具体的事，别写「心情复杂」）' },
       intensity: { type: 'number', description: '这件事有多重 0.5~5，默认 3；>=4 会推动底色 ±0.5' },
@@ -1073,10 +1360,20 @@ export function registerTools(ctx, facade, log = () => {}) {
       kind: { type: 'string', description: '可选：good / bad / neutral；不填按分数和底色的差自动判断' },
     },
     async execute(args = {}) {
-      const hasValue = args.score !== undefined || args.tone !== undefined || args.state !== undefined;
+      if (args.resolveEventId!==undefined) {
+        if(Object.keys(args).length!==1) return '缓解事件请单独传 resolveEventId';
+        return f.emotion.resolve(args.resolveEventId)?'这件事已经缓解，保留历史。':'没有找到这个情绪事件。';
+      }
+      const hasValue = args.score !== undefined || args.tone !== undefined || args.state !== undefined
+        || (f.emotion.multi && (args.energy!==undefined || args.feelings!==undefined));
       if (!hasValue) {
         const m = f.emotion.current();
         const today = f.emotion.changesToday();
+        if(f.emotion.multi){
+          const s=f.emotion.snapshot();
+          const rows=s.feelings.map(x=>x.name+' '+x.weight+' '+x.cause+'（'+x.eventId+'）');
+          return [m?'上次自评分 '+m.score+'/10 '+m.tone:'目前没有新的评分','精力 '+s.energy+'，今天记录 '+today+' 次',...rows].join('\n');
+        }
         if (!m) return '现在没什么特别的心情，挺平的。（今天还没记过）';
         const head = m.faded
           ? `之前那股「${m.tone}」已经散了（${m.hours} 小时前开始的）。`
@@ -1085,15 +1382,24 @@ export function registerTools(ctx, facade, log = () => {}) {
         return head + base;
       }
       const r = f.emotion.setMood({
+        feelings:args.feelings,energy:args.energy,
         score: args.score, tone: args.tone, state: args.state,
         cause: args.cause, intensity: args.intensity,
         decayHours: args.decayHours, kind: args.kind,
       });
       if (r?.rejected === 'freq') {
+        trace?.('mood',{result:'skipped',reason:'daily-limit',count:r.changes});
         const cur = r.mood;
         return `今天已经记过 ${r.changes} 次了（上限 3 次）——改多了这数就不值钱了。`
           + (cur ? `\n现在的记录：「${cur.tone}」${cur.cause ? `（因为${cur.cause}）` : ''}，大概 ${cur.effective}/10。` : '')
           + '\n如果确实翻篇了，可以用 dfy_mood(score=…, tone=…) 明天再记，或者告诉我你想覆盖。';
+      }
+      trace?.('mood',{count:r.changes,score:r.feelingOnly?undefined:r.mood?.score,
+        energyPct:Number.isFinite(args.energy)?Math.round(args.energy*100):undefined});
+      if(r.feelingOnly) {
+        const s=f.emotion.snapshot();
+        return ['已补记感受或精力，今天第 '+r.changes+' 次。精力 '+s.energy,
+          args.feelings?.length?'事件 '+r.eventId:'',s.hint].filter(Boolean).join('\n');
       }
       const m = r.mood;
       const kindText = m.kind === 'good' ? '好事' : (m.kind === 'bad' ? '坏事' : '中性');
@@ -1101,6 +1407,7 @@ export function registerTools(ctx, facade, log = () => {}) {
         `记下了：${m.tone || '(没写描述)'}${m.cause ? `（因为${m.cause}）` : ''}`,
         `  分数 ${m.score}/10 · 底色 ${m.baseline}/10${m.residue < 0 ? ` · 渣 ${m.residue}` : ''} · ${kindText}，约 ${m.decayHours} 小时后淡`,
         `  今天第 ${r.changes} 次`,
+        ...(r.eventId?['事件 '+r.eventId,f.emotion.snapshot().hint]:[]),
       ];
       return lines.join('\n');
     },
@@ -1186,7 +1493,8 @@ export function registerTools(ctx, facade, log = () => {}) {
       note: { type: 'string', description: '一句备注：为什么是这个分量（具体的事，别写空话）' },
     },
     async execute(args) {
-      const who = String(args.who ?? '').trim();
+      const who = String(args.who ?? '').trim() || f.emotion.owner();
+      if(!who) return '未配置管理员，请明确填写 who。';
       if (args.score === undefined || args.score === null) {
         const a = who ? f.emotion.getAffinity(who) : null;
         if (who && !a) return `对「${who}」还没记过分量。`;
@@ -1195,7 +1503,8 @@ export function registerTools(ctx, facade, log = () => {}) {
         if (!all?.length) return '还没有记过谁的分量。';
         return all.map((x) => `- ${x.who ?? x.key}：${x.score} / 10${x.note ? ' —— ' + x.note : ''}`).join('\n');
       }
-      const r = f.emotion.setAffinity({ who: who || 'unknown', score: Number(args.score), note: args.note });
+      const r = f.emotion.setAffinity({ who, score: Number(args.score), note: args.note });
+      trace?.('affinity',{score:r.score});
       return `记下了：${r.who} ${r.score} / 10${r.note ? ' —— ' + r.note : ''}`;
     },
   });
@@ -1203,10 +1512,16 @@ export function registerTools(ctx, facade, log = () => {}) {
   // ── 承诺（3）─────────────────────────────────────────────────
   tool({
     name: 'dfy_promise',
-    description: '答应一件事（「我晚上跟你说」「周末陪你打游戏」）。到点会提醒你一次，但**兑现不勉强**：不想做就 dfy_promise_drop 丢掉，不用解释、也没人记账。日常随口的话不用记，只有真想让以后的自己记得的才用——承诺太多就不值钱了。',
+    description: '答应一件事（「我晚上跟你说」「周末陪你打游戏」），也可以当**闹钟**用——'
+      + '填了 dueInMinutes 就**到点把你叫醒**（不是等你下次醒来才提一句）。\n'
+      + '⚠️ 叫醒是真的：桥接每 60 秒查一次、承诺插件自己再节流 60 秒，所以**到点后最多等 2 分钟**就会唤醒你。'
+      + '2026-11-30 实测过：设 3 分钟后到点，真的被弹醒，然后自己去说了话。\n'
+      + '⚠️ 前提：**DSH 开着**才叫得醒。DSH 关了桥接也不在，那时候你本来就不在。\n'
+      + '**兑现不勉强**：不想做就 dfy_promise_drop 丢掉，不用解释、也没人记账。'
+      + '日常随口的话不用记，只有真想让以后的自己记得的才用——承诺太多就不值钱了。',
     parameters: {
       text: { type: 'string', description: '答应的事，一句话写清（谁、什么事、大概什么时候）' },
-      dueInMinutes: { type: 'number', description: '多少分钟后提醒（可选；不填就是「想起来再说」，不会定时提醒）' },
+      dueInMinutes: { type: 'number', description: '多少分钟后把你叫醒（当闹钟用）。不填就是「想起来再说」，不会定时叫' },
     },
     async execute(args) {
       const r = f.promises.add({ text: args.text, dueInMinutes: args.dueInMinutes });
@@ -1219,6 +1534,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_promises',
+    readonly: true,
     description: '看看自己还答应过什么事（含到点时间）。想不起来有没有食言时用。',
     parameters: {},
     async execute() {
@@ -1379,6 +1695,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_work_versions',
+    readonly: true,
     description: '看某个作品的历史版本（归档里的旧稿），新的在前。打磨好几轮以后想回顾自己改过什么，用它。',
     parameters: {
       title: { type: 'string', description: '作品标题' },
@@ -1440,6 +1757,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_work_drafts',
+    readonly: true,
     description: '看草稿箱（新的在前）。可以只看某个标题、某个项目的草稿；想看内容用 dfy_work_read（传 file）。'
       + 'action="archive" 用来**清理**：每个标题只留最新几版，旧的挪进该项目的 archive/（标成「旧草稿」，**不删**）。'
       + '草稿攒太多（一个标题存了七八版）时用它；建议先 preview=true 看一眼。',
@@ -1585,6 +1903,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 
   tool({
     name: 'dfy_work_read',
+    readonly: true,
     description: '读一件旧作品：文字作品返回正文，图片作品返回文件路径（不会把图片数据塞进上下文）。',
     parameters: {
       title: { type: 'string', description: '作品标题' },
@@ -1686,6 +2005,207 @@ export function registerTools(ctx, facade, log = () => {}) {
     },
   });
 
+  // ── 角色卡三件套（2026-11-30，1129 改造计划 第 1 项）─────────────────
+  //
+  // 边界（使用者 2026-11-29 定）：
+  //   ① 只读**当前激活**那一张卡，读不到别的卡（roles\ 下还有傲娇助手/小鲸鱼等）
+  //   ② 只写「## 二、我现在的样子」这一节，别的节、标题、文件头一律不许动
+  //   ③ 每次写完备份 + 记账本，她能自己翻上次写了什么
+
+  tool({
+    name: 'dfy_role_read',
+    readonly: true,
+    description: '读你**现在这张**角色卡（全文 + 分节清单）。只能读当前激活的那张，读不到别的卡。'
+      + '想看人格卡有没有被改过、或者想改「二、我现在的样子」之前先读一遍，用这个。',
+    parameters: {},
+    async execute() {
+      const r = f.role.read();
+      if (!r.ok) return `读角色卡失败：${r.error}`;
+      const lines = [];
+      lines.push(`【你现在这张卡】${r.name}（${r.chars} 字符）`);
+      lines.push(`文件：${r.file}`);
+      lines.push('');
+      lines.push('分节：');
+      for (const s of r.sections) lines.push(`  · ${s.heading}（${s.chars} 字符）`);
+      lines.push('');
+      lines.push(r.editable.heading
+        ? `✅ 你能改的只有「${r.editable.heading}」这一节（现在 ${r.editable.chars} 字）。改它用 dfy_role_write。`
+        : '⚠️ 没找到「## 二、我现在的样子」这一节，所以现在你改不了任何东西（要先让管理员确认卡结构）。');
+      // 读完就记一笔"看过了"，消掉变更提醒
+      try { f.role.markSeen(); } catch { /* 记不上不影响读 */ }
+      lines.push('');
+      lines.push('──── 全文 ────');
+      lines.push(r.text);
+      return lines.join('\n');
+    },
+  });
+
+  tool({
+    name: 'dfy_role_diff',
+    readonly: true,
+    description: '看你的角色卡自上次你看过之后改了什么：哪几节变了、各增减多少字。'
+      + '老大改卡你随时可以检查；改的人是他，你只有知情权，没有否决权。',
+    parameters: {},
+    async execute() {
+      const r = f.role.check();
+      if (r.reason === 'no-role') return '读不到当前角色，查不了变更。';
+      if (r.reason === 'stat-failed') return '角色卡文件读不了（可能刚被删或没权限）。';
+      if (!r.changed) {
+        return `角色卡没变（${r.name}，${r.to.size} 字节，最后改于 ${new Date(r.to.mtimeMs).toLocaleString('zh-CN')}）。`;
+      }
+      const lines = [];
+      if (r.first) {
+        lines.push(`第一次记录你的角色卡指纹：${r.name}（${r.to.size} 字节）。`);
+        lines.push('以后它一变，我就能告诉你改了哪一节。');
+      } else {
+        const d = r.delta;
+        lines.push(`【角色卡变了】${r.name}　${d >= 0 ? '+' : ''}${d} 字节`);
+        lines.push(`上次看：${new Date(r.from.mtimeMs).toLocaleString('zh-CN')}（${r.from.size} 字节）`);
+        lines.push(`现在　：${new Date(r.to.mtimeMs).toLocaleString('zh-CN')}（${r.to.size} 字节）`);
+        lines.push('');
+        // 按节比对：用当前版和"上次看过的"全文比不现实（只存了指纹），
+        // 所以这里给的是"当前各节字数"，让她自己看哪节可疑；真正的 diff 要管理员那边看 git/备份。
+        const cur = f.role.read();
+        if (cur.ok) {
+          lines.push('当前各节字数（和记忆里上一版对比）：');
+          for (const s of cur.sections) lines.push(`  · ${s.heading}　${s.chars} 字符`);
+        }
+        lines.push('');
+        lines.push('想读全文：dfy_role_read()');
+      }
+      try { f.role.markSeen(); } catch { /* 忽略 */ }
+      return lines.join('\n');
+    },
+  });
+
+  tool({
+    name: 'dfy_role_write',
+    description: '重写你角色卡里的「## 二、我现在的样子」这一节。**只能改这一节**，别的节、标题、文件头都不许动。'
+      + '这一节是写你自己对自己的认知（每 2~4 周更新一次，不抄前面的卡、不写讨好人的那套）。'
+      + '写完会备份并记一笔账，你以后能翻自己上次写了什么。',
+    parameters: {
+      text: { type: 'string', description: '这一节的新正文（50~3000 字）。只写正文，不要带「## 二、」标题' },
+    },
+    async execute(args) {
+      const body = String(args?.text ?? '');
+      const r = f.role.write(body);
+      if (!r.ok) return `没写成：${r.error}`;
+      try {
+        f.role.ledger({
+          at: new Date().toISOString(),
+          role: r.name,
+          section: '二、我现在的样子',
+          charsBefore: r.charsBefore,
+          charsAfter: r.charsAfter,
+          delta: r.delta,
+          sectionChars: r.sectionChars,
+          backup: r.backup || '',
+          newText: body.slice(0, 2000),
+        });
+      } catch { /* 账本写失败不影响正文 */ }
+      return [
+        `写好了 ✓ ${r.name} 的「二、我现在的样子」`,
+        `这一节 ${r.sectionChars} 字　｜　整篇 ${r.charsBefore} → ${r.charsAfter} 字符（${r.delta >= 0 ? '+' : ''}${r.delta}）`,
+        r.backup ? `旧版备份在：${r.backup}` : '（备份没写成，但正文已更新）',
+        '账本记了一笔，你以后能翻自己上次写了什么。',
+      ].join('\n');
+    },
+  });
+
+  // ── 未完成事项（2026-11-30，1129 改造计划 第 4 项）──────────────────────
+  //
+  // 她说的：「答完就停，停在哪就停在哪。会话一断，中间那段就没了。」
+  // 三个工具：记一条 / 收掉 / 看列表。**不做成闹钟**——只在挂满 3 小时且当天没提过时，
+  // 在注入块里提一句（见 lib/unfinished.js 的 unfinishedNotice）。
+
+  tool({
+    name: 'dfy_task_pause',
+    description: '记一条「没干完的事」：干到一半停下的、想接着弄的。'
+      + '下次你醒来它会提醒你一句（挂满 3 小时后，一天最多提一次），不用自己记着。'
+      + '做完用 dfy_task_close(id, "done")，不做了用 "dropped"。',
+    parameters: {
+      what: { type: 'string', description: '哪件事没干完（一句话，200 字以内）' },
+      why: { type: 'string', description: '可选：卡在哪了 / 为什么停的' },
+      resume: { type: 'string', description: '可选：下次从哪接着弄（写具体点，比如"从 3:00 接着剪"）' },
+    },
+    async execute(args) {
+      const r = f.unfinished.add({ what: args?.what, why: args?.why, resume: args?.resume });
+      if (!r.ok) return `没记上：${r.error}`;
+      return `记下了 ✓ ${r.item.id}「${r.item.what}」\n现在挂着 ${r.activeCount} 条没干完的。`
+        + (r.item.resume ? `\n下次从这儿接着弄：${r.item.resume}` : '');
+    },
+  });
+
+  tool({
+    name: 'dfy_task_close',
+    description: '收掉一条没干完的事：做完了传 "done"，不做了传 "dropped"。'
+      + '不删——挪进历史，你以后能翻"我推掉过什么"。',
+    parameters: {
+      id: { type: 'string', description: '事项 id（dfy_task_list 里那个，如 u_1）' },
+      outcome: { type: 'string', description: '"done"（做完了）或 "dropped"（不做了）；不填默认 done' },
+      note: { type: 'string', description: '可选：一句话交代（比如"推掉了，那天太忙"）' },
+    },
+    async execute(args) {
+      const outcome = String(args?.outcome ?? 'done').trim().toLowerCase() === 'dropped' ? 'dropped' : 'done';
+      const r = f.unfinished.close(args?.id, outcome, args?.note);
+      if (!r.ok) return `没收成：${r.error}`;
+      return `收掉了 ✓「${r.closed.what}」（${outcome === 'done' ? '做完' : '不做了'}，挂了 ${r.closed.days} 天）\n还挂着 ${r.activeCount} 条。`;
+    },
+  });
+
+  tool({
+    name: 'dfy_task_list',
+    readonly: true,
+    description: '看现在挂着哪些没干完的事（按"停得最久"排，最容易忘的在前）。',
+    parameters: {},
+    async execute() {
+      const r = f.unfinished.list();
+      if (!r.active.length) return '现在没有挂着的未完成事项。';
+      const lines = [`挂着 ${r.active.length} 条没干完的：`];
+      for (const x of r.active) {
+        const days = Math.round((Date.now() - Number(x.startedAt || Date.now())) / 86400000 * 10) / 10;
+        lines.push(`  · ${x.id}　${x.what}　（停了 ${days} 天${x.why ? `，卡在：${x.why}` : ''}）`);
+        if (x.resume) lines.push(`      下次接着：${x.resume}`);
+      }
+      if (r.historyCount) lines.push(`\n（历史里还有 ${r.historyCount} 条收掉的）`);
+      return lines.join('\n');
+    },
+  });
+
+  // ── 跨会话时间线（2026-11-30，1129 改造计划 第 5 项）─────────────────────
+  //
+  // 她说的：「同一天里发生的事，散成几段，我自己拼不回来。」
+  // 数据本来就共享，这里只是给一个**一次读全**的入口。**只读、按需查、不进注入**。
+
+  tool({
+    name: 'dfy_timeline',
+    readonly: true,
+    description: '看某一天你都干了什么——把私聊、日记、作品、信箱、B站值班日报**合成一条时间线**。'
+      + '不填 day 就是今天。想知道"我这天到底干了啥"、或者两个窗口各干了什么对不对得上时用。'
+      + '只读，不动任何数据。\n'
+      + '\n⭐ **什么时候该用它**（2026-12-01 老大问「怎么让她主动想到用」，选的是这条）：\n'
+      + '  · **写日记之前**——尤其是打算在正文里写「上午/下午/晚上」的时候。\n'
+      + '    日记带的 `## HH:MM` 是准的，正文里的时段是估的；估错了以后翻起来会把自己骗住。\n'
+      + '    2026-12-01 就发生过：19:01 才醒，日记写成「上午写完第八回、下午补纪要」。\n'
+      + '  · **对不上时间的时候**——记不清某件事是今天还是昨天、上午还是晚上；\n'
+      + '  · **想确认今天有没有白过的时候**——看它比翻五个文件夹快。\n'
+      + '\n⚠️ 它只给**日期 + 小时分钟**，不替你判断事情重不重要。时刻准、结论你下。',
+    parameters: {
+      day: { type: 'string', description: 'YYYY-MM-DD；不填=今天' },
+    },
+    async execute(args) {
+      const day = String(args?.day ?? '').trim() || undefined;
+      // ⚠️ 2026-11-30 修的 bug：这里原来写 `paths.memoryDir`，但 registerTools 的作用域里
+      //    没有 `paths`（那是插件入口里的局部变量，只有 facade `f` 能拿到）。
+      //    结果是这个工具一调就抛 ReferenceError: paths is not defined —— 自检没测到，
+      //    因为它只验证「工具注册了」，没真调过 timeline。现在改成走 facade。
+      const dataRoot = String(f?.paths?.dataRoot ?? '');
+      if (!dataRoot) return '时间线暂时不可用：拿不到数据根目录（facade.paths.dataRoot 为空）。';
+      const tl = buildTimeline({ dataRoot, day });
+      return renderTimeline(tl);
+    },
+  });
+
   log(`[dfy-memory] 已注册 ${registered.length} 个工具：${registered.join(', ')}`);
   return registered;
 }
@@ -1693,7 +2213,7 @@ export function registerTools(ctx, facade, log = () => {}) {
 /**
  * 插件入口。
  * 行为：解析路径 → 建门面 → 注册工具（可用性交给守卫的开关）。
- * 不写任何文件（数据只在工具被调用时才动），不影响现有功能。
+ * 启用时默认记录结构化运行日志，不记录原始参数。
  */
 export function apply(ctx, config = {}) {
   const paths = resolvePaths(config);
@@ -1705,20 +2225,75 @@ export function apply(ctx, config = {}) {
   const bridgeConfig = locateBridgeConfig(config, paths);
   const cfgProvider = () => toCfg(readTuning(bridgeConfig).values, paths.memoryDir);
 
-  const facade = createMemoryFacade(paths, { cfgProvider });
-  try { ctx?.provide?.('dfyMemory', facade) } catch { /* 宿主没有 provide 也不影响加载 */ }
+  const binding = createBinding(config);
+  const facade = createMemoryFacade(paths, { cfgProvider, bridgeRoot:bridgeConfig ? path.dirname(bridgeConfig) : "", binding, autonomy:config.autonomy,
+    emotionMode:config.emotionMode,owner:()=>readBridgeConfig(bridgeConfig)?.ownerQQ });
 
   if (config.enabled === false) {
     log('[dfy-memory] 已禁用（enabled: false），数据层与工具都不启用');
     return;
   }
 
+  const trace=createRuntimeLog(path.join(paths.stateDir,'logs'),'memory',config.runtimeLog,log);
+  // 可选宿主服务。只读取会话摘要，不恢复 Agent，不读取消息。
+  let sessionDirectory;
+  ctx.inject?.(['sessionController','workspaceRegistry','sessionQuery'], host => {
+    const archived = () => new Set(host.workspaceRegistry.archivedSessionIds);
+    const revokeArchived = (ids = archived()) => {
+      const current = binding.read();
+      if (!current.chatSessionId || !ids.has(current.chatSessionId)) return;
+      try { binding.change(null, current.revision); trace('binding',{bound:false,revision:current.revision+1}); }
+      catch { log('[dfy-memory] 归档会话解绑失败，请检查绑定文件'); }
+    };
+    host.on('domain/changed',change=>{
+      if(change.domain==='workspace' && change.table==='' && change.operation==='put'
+        && Array.isArray(change.value?.archivedSessionIds)) {
+        revokeArchived(new Set(change.value.archivedSessionIds));
+      }
+    });
+    // 正常关闭窗口也会触发 disposed。仅当宿主确认会话已经不在持久化目录中时撤权。
+    host.on('session/disposed', async session => {
+      const current = binding.read();
+      if (current.chatSessionId !== session.id) return;
+      try {
+        const records = await host.sessionQuery.listSessions();
+        if (sessionDirectory === list && !records.some(r=>r.header.id===session.id))
+          binding.change(null,current.revision);
+      } catch { /* 宿主退出或换绑时不能据此推断会话已删除 */ }
+    });
+    revokeArchived();
+    const list = async () => {
+      const {items} = await host.sessionController.list({});
+      const records = await host.sessionQuery.listSessions();
+      const eligible = new Set(records.filter(({header}) => header.agentPreset !== 'dfy-reflect' &&
+        header.origin?.kind !== 'subagent').map(({header}) => header.id));
+      const excluded = archived();
+      revokeArchived(excluded);
+      return items.filter(item => !excluded.has(item.sessionId) && eligible.has(item.sessionId) && /^[\w-]{1,180}$/.test(item.sessionId))
+        .map(item => ({id:item.sessionId,title:String(item.projections?.values?.title || '未命名会话')}));
+    };
+    sessionDirectory = list;
+    return () => { if (sessionDirectory===list) sessionDirectory=undefined; };
+  });
+  const initial=binding.read();
+  trace('start',{bound:!!initial.chatSessionId,revision:initial.revision,reason:initial.error,
+    readOnly:config.readOnlyTools===true,mode:config.emotionMode==='multi'?'multi':'legacy'});
+  ctx.effect?.(()=>()=>trace('stop'));
   let registered = [];
-  if (ctx?.tools?.register) {
-    registered = registerTools(ctx, facade, log);
-  } else {
-    log('[dfy-memory] 没有 tools 服务，跳过工具注册（数据层仍可用）');
-  }
+  ctx.effect?.(()=>binding.detachAll);
+  ctx.on?.('agent/created', async ({agent} = {}) => {
+    const allow = binding.authorize(agent);
+    const local = agent?.ctx;
+    if (!allow || !local || local === ctx) return;
+    const attach = scoped => {
+      if (!allow(agent) || !scoped.tools?.register || scoped.tools === ctx.tools) return;
+      registered = registerTools(scoped, facade, log, config, allow,trace);
+      trace('mount',{count:registered.length,revision:binding.read().revision,readOnly:config.readOnlyTools===true});
+    };
+    // Cordis 的 agent scope 需要单独声明依赖。等待注册完成再让宿主组装首轮工具。
+    try { await binding.mount(local,'tools',attach); }
+    catch(e){ trace('mount',{result:'error',reason:e?.code||e?.name}); throw e; }
+  });
 
   // 自注入：**总是接线**，开关在每次求值时现读（设置页改了立刻生效，不用重启）。
   // 关着 → section 返回空串 → DSH 丢掉空 section → 等于没注入。
@@ -1736,7 +2311,7 @@ export function apply(ctx, config = {}) {
         holidaysFile,
         log,
       });
-      return wireSelfInject(ctx, { file: selfInjectFile, config: config?.selfInject ?? {}, build }, facade, log);
+      return wireSelfInject(ctx, { binding, trace, file: selfInjectFile, config: config?.selfInject ?? {}, build }, facade, log);
     } catch (error) {
       log('[dfy-memory] 自注入接线失败（不影响工具与数据）：' + (error?.message ?? error));
       return { ok: false, why: String(error?.message ?? error) };
@@ -1768,6 +2343,20 @@ export function apply(ctx, config = {}) {
         },
       });
       const hub = {
+        trace,
+        listSessions: () => sessionDirectory?.(),
+        panelAdmission: (req, peer) => {
+          // 新版 DSH 在路由分发前认证，并把身份作为第三个参数传给 handler。
+          if (peer !== undefined) {
+            if (peer?.signal?.aborted) return 401;
+            return peer?.principal?.kind === 'owner' ? 'accepted' : 403;
+          }
+          // 旧版由插件调用宿主校验。
+          const connection = ctx.get?.('connection');
+          if (typeof connection?.requestRejection !== 'function') return 'unavailable';
+          return connection.requestRejection(req) ?? 'accepted';
+        },
+        settingsTokenFile:config.settingsTokenFile,
         // 报的是**这次 apply 真正用上的**路径，不拿旧 config 重新算一遍
         describe: () => ({
           ...asPaths(paths),
@@ -1781,6 +2370,7 @@ export function apply(ctx, config = {}) {
           return asPaths(p);
         },
         saveDataRoot: makeSaveDataRoot(ctx),
+        binding,
         bridgeConfig,
         defaultDataRoot: DEFAULT_DATA_ROOT,
         // 调参：真源是桥接 config.json，读写都走 lib/tuning.js
@@ -1797,10 +2387,12 @@ export function apply(ctx, config = {}) {
       const register = () => ctx.webServer.register({
         kind: 'prefix',
         path: '/api/dfy-memory',
-        handler: async (req, res) => {
+        auth: 'required',
+        handler: async (req, res, peer) => {
           try {
-            await handleApi(req, res, new URL(req.url, 'http://127.0.0.1'), facade, paths, hub);
+            await handleApi(req, res, new URL(req.url, 'http://127.0.0.1'), facade, paths, hub, peer);
           } catch (e) {
+            trace('http',{result:'error',status:500,reason:e?.code||e?.name});
             try {
               res.statusCode = 500;
               res.setHeader('content-type', 'application/json; charset=utf-8');

@@ -40,7 +40,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
     }
     const h = React.createElement;
 
-    const API = '/api/dfy-memory';
+    const API = '/api/dfy-memory/panel';
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -49,15 +49,19 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
         const body = await res.json();
         detail = body?.error ? `：${body.error}` : '';
       } catch { /* 没有 JSON 就算了 */ }
-      const why = res.status === 403 ? '（被宿主拦了）' : res.status === 404 ? '（端点没挂上）' : '';
+      const why = res.status === 404 ? '（端点没挂上）' : '';
       throw new Error(`HTTP ${res.status}${why}${detail}`);
     };
-    const jget = (p) => fetch(API + p, { headers: { accept: 'application/json' } }).then(asJson);
-    const jpost = (p, body) => fetch(API + p, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    }).then(asJson);
+    function settingsApi() {
+      const headers = {accept:'application/json','x-dfy-panel':'settings'};
+      return {
+        jget: p => fetch(API+p,{headers,redirect:'error'}).then(asJson),
+        jpost: (p,body) => fetch(API+p,{
+          method:'POST',redirect:'error',headers:{...headers,'content-type':'application/json'},
+          body:JSON.stringify(body),
+        }).then(asJson),
+      };
+    }
 
     const MONO = 'ui-monospace, Consolas, monospace';
 
@@ -124,6 +128,8 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
 
     const TABS = [
       ['status', '大肥鱼状态'],
+      ['autonomy', '独处与兴趣'],
+      ['logs', '运行日志'],
       ['dir', '数据目录'],
       ['tuning', '记忆参数'],
       ['inject', '注入'],
@@ -170,7 +176,121 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       h('div', { style: S.big }, props.value === undefined || props.value === null || props.value === '' ? '—' : String(props.value)),
       props.hint ? h('div', { style: S.meta }, props.hint) : null);
 
+    const api=settingsApi();
     function Panel() {
+      const [initial,setInitial]=React.useState(null);
+      const [error,setError]=React.useState('');
+      const load=()=>api.jget('/binding').then(setInitial).catch(e=>setError(e.message));
+      React.useEffect(()=>{load();},[]);
+      if (initial) return h(Settings,{...api,initial});
+      return h('div',{style:S.card},h('h3',{style:S.h3},'会话绑定'),
+        error?h('div',{style:S.err},error,h('button',{style:S.btn,onClick:load},'重试')):'正在读取 DSH 会话…');
+    }
+
+    function Activity({jget,jpost}) {
+      const [s,setStatus]=React.useState(null);
+      const [entry,setEntry]=React.useState(null);
+      const [error,setError]=React.useState('');
+      const [busy,setBusy]=React.useState(false);
+      const names={propose:'产生念头',progress:'留下片段',finish:'完成',defer:'延期',drop:'放下',rest:'休息',
+        running:'进行中',expired:'已过期',cancelled:'已取消',aborted:'中断',ready:'预算可用',disabled:'已停用',
+        unbound:'未绑定',busy:'已有任务',paused:'已暂停',capacity:'容量已满',cooldown:'冷却中','daily-limit':'今日已达上限'};
+      const format=t=>new Date(t).toLocaleString('zh-CN');
+      async function run(work) {
+        setBusy(true);setError('');
+        try { await work(); } catch(e){setError(e.message);}
+        finally {setBusy(false);}
+      }
+      const refresh=async()=>setStatus(await jget('/autonomy/status'));
+      React.useEffect(()=>{run(refresh);},[]);
+      const button=(title,work)=>h('button',{style:S.btn,disabled:busy,onClick:()=>run(work)},title);
+      return h('div',{style:{overflowWrap:'anywhere'}},
+        error?h('p',{style:S.err},error):null,
+        button('刷新',refresh),
+        s && button(s.paused?'恢复独处资格':'暂停独处',async()=>{
+          await jpost('/autonomy/pause',{paused:!s.paused,revision:s.revision});
+          await refresh();
+        }),
+        s && h('div',{style:S.card},
+          h('h3',{style:S.h3},names[s.reason]||s.reason),
+          h('p',{style:S.p},'今日已领取 '+s.count+' 次 · 共保存 '+s.entries+' 段手记'),
+          ['cooldown','daily-limit','busy'].includes(s.reason)?h('p',null,'最早可再尝试 '+format(s.nextEligibleAt)):null,
+          h('p',{style:S.meta},'此处仅显示记忆端预算。桥接开启后台运行后才会消耗模型用量，实际运行还取决于会话是否空闲。')),
+        s && h('div',{style:S.card},h('h3',{style:S.h3},'兴趣与未完成的念头'),
+          h('p',null,s.interests.join(' · ')||'尚未记录兴趣'),
+          ...s.intentions.map(i=>h('p',{key:i.id,style:S.p},i.title+' · '+i.nextStep+(i.status==='deferred'?'（推迟至 '+format(i.notBefore)+'）':'')))),
+        s && h('div',{style:S.card},h('h3',{style:S.h3},'最近尝试'),
+          ...s.history.map((a,i)=>h('div',{key:i,style:S.p},format(a.startedAt)+' · '+(names[a.outcome]||a.outcome)+(a.reasonCode?' · '+a.reasonCode:'')))),
+        s && h('div',{style:S.card},h('h3',{style:S.h3},'私人手记'),
+          ...s.recent.map(e=>h('div',{key:e.id},button(e.title+' · '+format(e.createdAt),async()=>{
+            setEntry((await jpost('/autonomy/entry',{id:e.id})).entry);
+          }))),
+          entry?h('div',{style:{whiteSpace:'pre-wrap'}},entry.body):null));
+    }
+
+    function RuntimeLogs({jget}) {
+      const [data,setData]=React.useState(null);
+      const [error,setError]=React.useState('');
+      const [filter,setFilter]=React.useState('');
+      const [failures,setFailures]=React.useState(false);
+      const [busy,setBusy]=React.useState(false);
+      const refresh=async()=>{
+        setBusy(true);
+        try{setData(await jget('/logs'));setError('');}
+        catch(e){setError(e.message);}
+        finally{setBusy(false);}
+      };
+      React.useEffect(()=>{refresh();},[]);
+      const state={ok:'有记录',empty:'暂无日志',unconfigured:'未配置',unavailable:'读取失败'};
+      const names={start:'启动',stop:'退出',tool:'工具',http:'接口',binding:'会话绑定',mount:'工具挂载',
+        incoming:'收到消息',reply:'已回复',prompt:'模型投递',plugin:'插件',injection:'记忆注入',
+        'self-inject':'自注入',autonomy:'独处',mood:'心情',affinity:'关系'};
+      const results={ok:'正常',denied:'拒绝',skipped:'跳过',error:'失败',started:'开始'};
+      const rows=(data?.rows||[]).filter(r=>(!failures||['error','denied'].includes(r.result))
+        && JSON.stringify(r).toLowerCase().includes(filter.trim().toLowerCase()));
+      return h('div',{style:{overflowWrap:'anywhere'}},
+        h('div',{style:S.card},
+          h('div',{style:{...S.row,gap:8,alignItems:'center'}},
+            h('input',{placeholder:'按追踪 ID、接口或工具筛选',value:filter,onChange:e=>setFilter(e.target.value),style:{minWidth:0,flex:'1 1 210px'}}),
+            h('label',null,h('input',{type:'checkbox',checked:failures,onChange:e=>setFailures(e.target.checked)}),'只看失败和拒绝'),
+            h('button',{style:S.btn,disabled:busy,onClick:refresh},'刷新日志')),
+          data && h('p',{style:S.meta},'记忆插件 · '+state[data.memory]+'　桥接 · '+state[data.bridge]+'　每端最多显示最近 100 条。点击追踪 ID 可查看同一次请求。'),
+          error && h('p',{style:S.err},error)),
+        data && !rows.length && h('p',{style:S.meta},'暂无匹配记录'),
+        ...rows.map((r,i)=>h('div',{key:i,style:S.card},
+          h('div',{style:S.h3},new Date(r.ts).toLocaleString('zh-CN')+' · '+(r.component==='memory'?'记忆插件':'桥接')+' · '+
+            (names[r.event]||r.event)+' · '+(results[r.result]||r.result)),
+          h('div',{style:{...S.meta,fontFamily:MONO}},Object.entries(r).filter(([k])=>!['ts','component','event','result','traceId'].includes(k)).map(([k,v])=>k+'='+v).join('  ')),
+          r.traceId && h('button',{style:{...S.btnTiny,maxWidth:'100%',overflowWrap:'anywhere'},onClick:()=>{
+            setFailures(false);setFilter(filter===r.traceId?'':r.traceId);
+          }},r.traceId))));
+    }
+
+    function Settings({jget,jpost,initial}) {
+      const [binding,setBinding]=React.useState(initial);
+      const [sessionId,setSessionId]=React.useState('');
+      const [choosing,setChoosing]=React.useState(false);
+      const [removing,setRemoving]=React.useState(false);
+      const [query,setQuery]=React.useState('');
+      const visible=binding.sessions.filter(s=>(s.title+' '+s.id).toLowerCase().includes(query.trim().toLowerCase()));
+      const selected=visible.find(s=>s.id===sessionId && s.id!==binding.id);
+      const active=binding.sessions.find(s=>s.id===binding.id);
+      const linked=!!binding.bridgeId && binding.bridgeId===binding.id;
+      async function reloadBinding(){
+        setBusy(true);
+        try{setBinding(await jget('/binding'));setSessionId('');setRemoving(false);setErr('');}
+        catch(e){setErr(e.message);}
+        finally{setBusy(false);}
+      }
+      async function bind(id){
+        setBusy(true);
+        try {
+          const next=await jpost('/binding',{chatSessionId:id,revision:binding.revision});
+          setBinding(next);setChoosing(false);setRemoving(false);setQuery('');setSessionId('');setErr('');setInj(null);
+          flash(id?'已绑定，重新加载该会话让工具生效':'已撤销会话访问');
+        } catch(e){setErr(String(e.message));}
+        finally{setBusy(false);}
+      }
       const [tab, setTab] = React.useState('status');
       const [state, setState] = React.useState(null);
       const [info, setInfo] = React.useState(null);
@@ -353,6 +473,11 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
         const works = state?.works;
         const mail = state?.mail;
         return h('div', null,
+          state?.snapshot?.multi && h('div',{style:S.card},
+            h('h3',{style:S.h3},'此刻的感受与精力'),
+            h('p',{style:S.p},'精力 '+Math.round(state.snapshot.energy*100)+'% · 独处单次正文上限 '+state.snapshot.maxBody+' 字'),
+            ...state.snapshot.feelings.map(f=>h('p',{key:f.type,style:S.p},f.name+' '+Math.round(f.weight*100)+'% · '+f.cause)),
+            h('p',{style:S.meta},state.snapshot.hint||'现在没有明显的情绪起伏')),
           h('div', { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 8 } },
             h('button', { style: S.btn, disabled: busy, onClick: load }, busy ? '刷新中…' : '刷新')),
           h('div', { style: S.row },
@@ -511,7 +636,14 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
                     disabled: tuneBusy || tune.found === false,
                     onClick: () => setTuneDraft((d) => ({ ...d, [f.key]: !d[f.key] })),
                   }, tuneDraft[f.key] ? '开' : '关')
-                  : h('input', {
+                  : f.type === 'enum'
+                    ? h('select', {
+                      style: { ...S.input, flex: '0 0 210px', minWidth: 170 },
+                      value: tuneDraft[f.key] ?? f.def,
+                      disabled: tuneBusy || tune.found === false || (f.disabledWhen ? f.disabledWhen(tuneDraft) : false),
+                      onChange: (ev) => setTuneDraft((d) => ({ ...d, [f.key]: ev.target.value })),
+                    }, (f.options || []).map(([v, label]) => h('option', { key: v, value: v }, label)))
+                    : h('input', {
                     type: 'number',
                     style: { ...S.input, flex: '0 0 130px', minWidth: 110 },
                     min: f.min, max: f.max, step: f.step,
@@ -746,6 +878,40 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
 
       return h('div', { style: { padding: '4px 2px 24px' } },
         h('h2', { style: { margin: 0, fontSize: 18 } }, '大肥鱼记忆'),
+        h('section',{style:{...S.card,marginTop:14},'aria-label':'会话绑定'},
+          h('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}},
+            h('h3',{style:{...S.h3,margin:0}},'会话绑定'),
+            h('span',{style:binding.error?S.err:active?S.ok:S.warn},
+              binding.error?'绑定配置异常':active?'● 已绑定':binding.bound?'目标待核实':'未绑定'),
+            h('button',{disabled:busy,style:{...S.btnTiny,marginLeft:'auto'},onClick:reloadBinding},'刷新会话')),
+          h('div',{style:{marginTop:14,fontSize:17,fontWeight:600,overflowWrap:'anywhere'}},
+            active?.title || (binding.bound?'未找到当前会话':'选择使用记忆的 Agent 会话')),
+          binding.id?h('div',{style:{...S.code,marginTop:5,userSelect:'text'}},'会话 ID  '+binding.id):null,
+          h('p',{style:S.meta},binding.bound?'仅此会话可使用记忆工具和自动注入。同名会话及其他办公会话不会共享记忆。':'当前没有会话可以使用记忆工具。'),
+          h('p',{style:linked?S.ok:S.meta},'QQ 桥接映射 · '+(linked?'对应当前会话':binding.bridgeId?'对应其他会话':'未确认')),
+          !binding.available?h('p',{style:S.warn},'暂时无法读取 DSH 会话列表，请稍后刷新。'):null,
+          h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
+            h('button',{style:S.btnPrimary,disabled:busy||!!binding.error||!binding.available,onClick:()=>{
+              setChoosing(!choosing);setSessionId('');setQuery('');setRemoving(false);
+            }},choosing?'取消选择':'选择会话'),
+            binding.bound?h('button',{style:S.btn,disabled:busy,onClick:()=>{setRemoving(!removing);setChoosing(false);}},removing?'取消解绑':'解除绑定'):null),
+          removing?h('div',{style:S.box},
+            h('p',{style:S.warn},'解除后立即撤销记忆权限，保留记忆文件和聊天历史。'),
+            h('button',{style:S.btn,disabled:busy,onClick:()=>bind(null)},'确认解绑')):null,
+          choosing?h('div',{style:{marginTop:14}},
+            h('input',{style:{...S.input,width:'100%',minWidth:0,boxSizing:'border-box'},placeholder:'搜索会话名称或 ID',value:query,onChange:e=>{setQuery(e.target.value);setSessionId('');}}),
+            h('div',{style:{maxHeight:245,overflowY:'auto',marginTop:8}},
+              visible.length?visible.map(s=>
+                h('button',{key:s.id,type:'button',disabled:busy||s.id===binding.id,'aria-pressed':sessionId===s.id,
+                  style:{...(sessionId===s.id?S.btnPrimary:S.btn),width:'100%',textAlign:'left',marginBottom:5,overflowWrap:'anywhere'},
+                  onClick:()=>setSessionId(s.id)},
+                  s.title,s.id===binding.bridgeId?' · QQ 桥接':'',s.id===binding.id?' · 当前绑定':'',
+                  h('div',{style:S.code},s.id))):h('div',{style:S.meta},query?'未找到匹配的会话':'没有可选会话，请先在 DSH 中建立聊天。')),
+            selected?h('div',{style:S.box},
+              h('strong',null,selected.title),h('div',{style:S.code},selected.id),
+              h('p',{style:S.warn},'该会话将获得现有记忆的读写权限。'+(binding.bound?'原会话的权限将立即撤销。':'')+
+                (binding.bridgeId!==sessionId?'选择不会更改 QQ 桥接的目标。':'')),
+              h('button',{style:S.btnPrimary,disabled:busy,onClick:()=>bind(sessionId)},binding.bound?'确认换绑':'确认绑定')):null):null),
         // 标题和简介之间空一行（≈14px），简介和 tab 之间空两行（≈32px）
         h('div', { style: { ...S.meta, marginTop: 14, marginBottom: 32 } },
           '给大肥鱼加上长期记忆、情绪、承诺、日记、作品库和信箱，并在这里做相应配置。'),
@@ -758,7 +924,9 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
         msg ? h('div', { style: { ...S.ok, marginTop: 8, whiteSpace: 'pre-wrap' } }, msg) : null,
 
         h('div', { style: { marginTop: 10 } },
-          tab === 'dir' ? renderDir()
+          tab === 'autonomy' ? h(Activity,{jget,jpost})
+            : tab === 'logs' ? h(RuntimeLogs,{jget})
+            : tab === 'dir' ? renderDir()
             : tab === 'tuning' ? renderTuning()
               : tab === 'inject' ? renderInject()
               : tab === 'about' ? renderAbout()

@@ -1,7 +1,57 @@
 # dsh-dfy-memory
 
 > 给大肥鱼一套**会淡忘**的人格数据层：长期记忆 / 心情·好感 / 承诺 / 日记。
-> 一个 DeepSeek Harness（DSH）插件，41 个工具 + 一个设置页。
+> 一个 DeepSeek Harness（DSH）插件，49 个工具 + 一个设置页。
+
+## 开发版接入前必读
+
+本分支改为**显式绑定一个 DSH 会话**。未绑定时不注册人格工具，不自注入，旧版匿名 HTTP 调用会被拒绝。请同时更新桥接和预设。在隔离环境验证后再考虑部署。源码已合入运行版 0.13.0 的功能，保留其版本号，尚未发布。下文旧安装流程和接口示例须结合本节使用。
+
+1. 使用单独的测试 profile、测试桥接配置和空的数据目录。确认 `DFY_*` 环境变量未指向正式数据。插件配置示例如下。
+
+   ~~~yaml
+   dataRoot: D:/dfy-test/data
+   bridgeConfig: D:/dfy-test/bridge/config.json
+   bindingFile: D:/dfy-test/profile/binding.json
+   personaId: default
+   emotionMode: multi
+   autonomy:
+     dailyLimit: 2
+     minGapMinutes: 240
+     leaseSeconds: 120
+   ~~~
+
+2. DSH 预设和桥接的 DFY_BINDING_FILE 和 DFY_PERSONA_ID 应与插件的 bindingFile、personaId 一致。绑定文件含桥接授权，限制本机读取权限，不提交仓库。
+3. 本机打开「设置 → 大肥鱼记忆」即可查看绑定，无需额外口令。用「选择会话」搜索名称或 ID，核对完整 ID 后确认。重载目标会话使工具生效。换绑会撤销旧授权，不会迁移 QQ 桥接映射。重命名不改变授权，归档后需手动重新绑定。自动化管理接口仍兼容原 x-dfy-settings 凭据。桥接在本机访问 prompt-block、maintain、window/roll 及独处接口时，按绑定提供 `x-dfy-session`、`x-dfy-revision`、`x-dfy-grant`。直接调用 JS 门面属于受信代码，调用方负责隔离。会话绑定不能防止具备文件读取权限的其他程序直接读盘。
+4. 默认沿用旧情绪模式。`multi` 支持 14 种感受，单次最多三种。不同感受独立消退，聊天提示取最强两种，精力低于 0.35 时独处正文上限由 1200 降到 400。关系判断只建议分享尺度，不自动随心情加减分。使用桥接注入时要包含 `mood`。首次升级已有情绪文件到 v3 时在旁边保留备份，回退旧程序前需先停写、保留新数据并恢复兼容副本。
+5. 独处默认关闭。先确认 DSH 加载 `dfy-reflect` 及工具限制，再在桥接 `plugins.autonomy` 配置 `enabled: true`、`mode: observe`、精确的 `roleName` 和一致的 `personaId`。观察模式不调用模型。验证后才切换 `run`。默认 9 点至 22 点、空闲至少半小时，仍受暂停、未读消息和预算限制。独处可提出兴趣、续写、完成、推迟、放弃或休息，没有 QQ 发送工具。聊天通过 `dfy_intention` 管理念头，仅能回忆允许分享的片段。
+
+详细验收进度见[交接记录](docs/autonomy-tasks.md#交接记录)。
+
+### 运行日志
+
+部署新版两端后默认启用。打开「设置 → 大肥鱼记忆 → 运行日志」。可筛选工具名、接口和追踪 ID，也可只看失败和拒绝。点击 ID 会筛出同一次请求，再点一次清除。每端展示最近 100 行，从当前文件和上一份文件的末尾各读最多 64 KiB。日志文件用 UTC 时间，界面用本地时间。刷新不会触发记忆写入或独处任务。
+
+| 组件 | 当前文件 | 记录范围 |
+|---|---|---|
+| 记忆插件 | `<stateDir>/logs/memory.jsonl` | 启停、绑定版本、工具挂载与执行、情绪和关系分值、注入长度、维护统计、独处结果和接口状态 |
+| 桥接 | `<桥接目录>/state/logs/bridge.jsonl` | 启停、收到消息、模型投递、回复记账、记忆请求、实际注入、插件故障和独处检查 |
+
+两端各自配置 `runtimeLog`。记忆端在插件 config 下，桥接端在 config.json 顶层。默认 `enabled: true`、`maxBytes: 4194304`、`backups: 4`。重启对应组件生效。每端保留当前文件和四份轮转文件，`.1.jsonl` 最新。单文件可设 1024 至 67108864 字节，备份数可设 1 至 12。关闭仅停止新记录，已有文件保留。写入失败会警告并等待 60 秒重试，不中断业务。运行目录应仅允许本机可信用户访问。
+
+`runId` 标识一次组件启动。`traceId` 串联桥接请求和记忆响应，独处的 status、claim、commit 或 abort 共用一个 ID。HTTP 成功仅说明请求完成，工具成功表示执行返回，实际业务结果另看 action、reason 和后续事件。聊天正文、工具参数、完整会话 ID、授权和原始异常消息不进入新日志。已有桥接文本日志及工具调用日志仍按原规则记录，不在此页面展示。
+
+出现问题时，先查两端最后一次启动与绑定，再搜索 `prompt-block` 或 `autonomy/`。403 通常需要核对授权及绑定代次。桥接有请求而记忆端无同 ID 记录时，检查服务地址、端口、超时与写入权限。定期模式的 skipped 可能是尚未到达全量轮次。若桥接目录无法定位，检查插件 bridgeConfig 是否指向正在运行的桥接配置。
+
+### 离线迁移演练
+
+停写后对测试副本执行以下命令。第一条仅检查，后两条先做独立备份再生成新文件，拒绝覆盖已有文件。v2 副本保留旧心情和关系数据，无法表达多种感受、独立精力记录及其解决状态。完整原件请保留。
+
+~~~powershell
+node scripts/migrate-emotion.mjs --source ./emotion.json
+node scripts/migrate-emotion.mjs --source ./emotion.json --apply --backup-dir ./backup --out ./emotion-v3.json
+node scripts/migrate-emotion.mjs --source ./emotion-v3.json --export-v2 --apply --backup-dir ./backup --out ./emotion-v2.json
+~~~
 
 不是向量库，也不是"把聊天记录全存下来"。它模仿的是**人的记性**：
 
@@ -109,7 +159,9 @@ DFY_DATA_DIR=D:\my\dsh-data
 
 ---
 
-## 41 个工具
+## 49 个工具
+
+原有 48 个工具全部保留，新增 `dfy_intention`。`readOnlyTools: true` 只注册原有 17 个只读工具，包含角色卡读取、时间线和未完事项查询。只读模式也要求会话绑定。桥接预设另有工具权限限制。
 
 | 组 | 工具 | 说明 |
 |---|---|---|
@@ -121,6 +173,10 @@ DFY_DATA_DIR=D:\my\dsh-data
 | **归档** | `dfy_archive_search` / `dfy_archive_get` / `dfy_archive_stats` | 淡出记忆的索引 |
 | **作品库** | `dfy_work_save` / `dfy_work_draft` / `dfy_work_drafts` / `dfy_work_finalize` / `dfy_work_read` / `dfy_work_versions` / `dfy_work_restore` / `dfy_work_archive` / `dfy_work_move` / `dfy_work_project` / `dfy_work_image` / `dfy_works` | 草稿→定稿、归档/还原、按项目归类、总览与对账 |
 | **邮箱** | `dfy_mail_send` / `dfy_mail_list` / `dfy_mail_read` | 和作品库分开的两份东西 |
+| **角色卡** | `dfy_role_read` / `dfy_role_diff` / `dfy_role_write` | 阅读、比对与编辑允许修改的段落 |
+| **未完事项** | `dfy_task_pause` / `dfy_task_close` / `dfy_task_list` | 暂存、结束、查看尚未完成的事情 |
+| **时间线** | `dfy_timeline` | 汇总指定日期的活动 |
+| **兴趣** | `dfy_intention` | 提出念头、查看进展、回忆可分享片段 |
 
 工具签名和语义以 `index.js` 里的描述为准（模型看到的就是那些）。
 
@@ -208,7 +264,7 @@ POST /api/dfy-memory/window/roll    7 天窗口滚动
 - 记忆块进的是 **system prompt**，不是对话历史 —— 所以**压缩（compaction）压不掉它**
 - 刷新节奏跟 QQ 桥接一致：**来一条新消息算一次**，同一轮里不管跑 5 步还是 30 步都用同一份
   （另有 `refreshMs` 兜底，长时间挂机时慢慢追上淡忘变化）
-- `presets` / `cwdContains` 决定只对哪些会话生效；**两个都留空 = 所有会话**（桌面端也会注入）
+- `presets` / `cwdContains` 只在已绑定会话内进一步筛选，留空也不会扩展会话范围。
 
 ---
 
@@ -278,13 +334,27 @@ GET http://127.0.0.1:<DSH端口>/api/dfy-memory/prompt-block
 
 ## 自检
 
+`npm test` 执行自检和临时数据测试。指定 `TEST_QQ_BRIDGE` 后同时验证桥接注入、权限和独处协议。`npm run test:dsh` 直接加载本机 DSH 的 Cordis、AgentRegistry、ToolRuntime 和 SystemPrompt，使用虚构 agent、临时目录和本机 HTTP 服务。它不会启动桌面程序、请求模型或登录 QQ。模块位置不同时将 `TEST_DSH_MODULES` 指向对应的 node_modules。
+
+~~~powershell
+$env:TEST_QQ_BRIDGE = 'D:\Workspace\qq-bridge'
+npm.cmd test
+npm.cmd run test:dsh
+npm.cmd run test:settings
+npm.cmd run test:profile
+~~~
+
+`test:settings` 使用本机 DSH WebServer 和前端 React，配合 Playwright 的独立无头 Edge 测试设置页。它用临时配置模拟设置插槽，不会启动正式桌面实例。默认从 `~/.dsh/profiles/desktop` 加载 Playwright，可用 `TEST_DSH_DESKTOP` 指定另一个测试依赖目录。
+
+`test:profile` 用已安装的 DSH CLI 新建临时 Web profile，装入两仓源码中的插件和预设，启动回环地址的独立服务。无头 Edge 通过实际设置菜单执行绑定、验证模拟独处提案、核对双端日志和撤权。使用中文界面，不传入正式账号、模型密钥或 QQ 配置。测试结束时关闭子进程并清理临时目录。只需检查配置合成与服务启动时，执行 `node scripts/verify-dsh-profile.mjs`。
+
 ```powershell
 node selfcheck.mjs     # 461 项，全用临时目录，不碰真实数据
 ```
 
 覆盖：路径解析、记忆（写入/判重/召回/分层/touch/恢复原文/渲染/注入文本/生命周期）、
 心情（三层衰减/好感度联动）、承诺、日记、对话窗口（含跨天搜）、作品库（草稿/定稿/归档/对账）、
-工具注册（41 个名字 + schema 形状 + 返回值类型）。
+工具注册（49 个名字 + schema 形状 + 返回值类型）。
 
 ---
 
@@ -296,7 +366,7 @@ node selfcheck.mjs     # 461 项，全用临时目录，不碰真实数据
    ▼                                  ▼
 ┌─────────────────────────────────────────────────┐
 │ dsh-dfy-memory                                   │
-│  index.js      41 个工具（薄封装，逻辑在 lib/）   │
+│  index.js      49 个工具（薄封装，逻辑在 lib/）   │
 │  lib/memory-store.js   分层 + 遗忘曲线 + 打分     │
 │  lib/emotion.js        心情衰减 + 好感度          │
 │  lib/commitments.js    承诺                      │
@@ -704,7 +774,7 @@ node selfcheck.mjs     # 461 项，全用临时目录，不碰真实数据
 
 ## 版本
 
-**0.12.7**（注入里加 settle 提醒 + settle 重置计时；自检 461 条）。仓库每个版本一条分支（`0.7.0`、`0.8.0`、`0.8.1`…）加一个同名 tag（`v0.8.1`），
+**0.13.0 运行版基线，已合入未发布的会话隔离和自主行动改动**。仓库每个版本一条分支（`0.7.0`、`0.8.0`、`0.8.1`…）加一个同名 tag（`v0.8.1`），
 `git diff v0.8.0 v0.8.1` 就是两版之间的全部差异。发布流程见 `CONTRIBUTING.md`。
 
 ## License

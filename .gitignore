@@ -5,6 +5,7 @@ node_modules/
 memory/
 diary/
 state/
+logs/
 *.json.bak*
 *.bak
 *.bak-*
@@ -21,6 +22,7 @@ Thumbs.db
 
 # 自检临时
 tmp/
+dist/
 
 # 备份文件
 _backup-*
