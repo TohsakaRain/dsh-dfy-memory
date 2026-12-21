@@ -65,16 +65,18 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
 
     const MONO = 'ui-monospace, Consolas, monospace';
 
+    const sectionGap = 10;
     const S = {
       card: {
         border: '1px solid var(--dsw-border, rgba(127,127,127,.25))',
         borderRadius: 10,
         padding: '12px 14px',
-        marginBottom: 10,
+        marginBottom: sectionGap,
       },
       label: { fontSize: 12, opacity: 0.65, marginBottom: 4 },
       big: { fontSize: 17, fontWeight: 600 },
-      row: { display: 'flex', gap: 18, flexWrap: 'wrap' },
+      stats: { display: 'grid', gap: sectionGap, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+      actions: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
       meta: { fontSize: 12, opacity: 0.7, lineHeight: 1.7 },
       btn: {
         padding: '6px 12px', borderRadius: 7, cursor: 'pointer',
@@ -92,20 +94,22 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
         background: 'transparent', color: 'inherit', font: 'inherit',
       },
       tab: {
-        padding: '5px 12px', borderRadius: 7, cursor: 'pointer', fontSize: 13,
+        flex: '1 0 auto', minWidth: 64, padding: '7px 5px', borderRadius: 7, cursor: 'pointer',
+        fontFamily: 'inherit', fontSize: 13, whiteSpace: 'nowrap',
         border: '1px solid transparent', background: 'transparent',
-        color: 'inherit', opacity: 0.62, font: 'inherit',
+        color: 'inherit', opacity: 0.75,
       },
       tabOn: {
-        padding: '5px 12px', borderRadius: 7, cursor: 'pointer', fontSize: 13, fontWeight: 600,
+        fontWeight: 600, opacity: 1,
         border: '1px solid var(--dsw-border, rgba(127,127,127,.35))',
-        background: 'rgba(127,127,127,.12)', color: 'inherit', font: 'inherit',
+        background: 'rgba(127,127,127,.12)',
       },
       input: {
-        flex: '1 1 320px', minWidth: 220, padding: '6px 9px', borderRadius: 7,
+        flex: '1 1 240px', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box',
+        height: 36, padding: '6px 10px', borderRadius: 7,
         border: '1px solid var(--dsw-border, rgba(127,127,127,.35))',
         background: 'transparent', color: 'inherit',
-        font: 'inherit', fontFamily: MONO, fontSize: 12,
+        fontFamily: 'inherit', fontSize: 13,
       },
       err: { color: '#dc2626', fontSize: 12, lineHeight: 1.6 },
       ok: { color: '#16a34a', fontSize: 12, lineHeight: 1.6 },
@@ -126,13 +130,15 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       p: { fontSize: 12.5, lineHeight: 1.8, margin: '0 0 10px', opacity: 0.85 },
     };
 
+    const numberInput = { ...S.input, flex: '0 1 150px', width: 150 };
+    const selectInput = { ...S.input, flex: '0 1 210px', width: 210 };
     const TABS = [
       ['status', '大肥鱼状态'],
       ['autonomy', '独处与兴趣'],
-      ['logs', '运行日志'],
       ['dir', '数据目录'],
       ['tuning', '记忆参数'],
       ['inject', '注入'],
+      ['logs', '运行日志'],
       ['about', '介绍'],
     ];
 
@@ -171,7 +177,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       return bits.join(' · ');
     }
 
-    const Stat = (props) => h('div', { style: S.card },
+    const Stat = (props) => h('div', { style: { ...S.card, marginBottom: 0, gridColumn: props.wide ? '1 / -1' : 'auto' } },
       h('div', { style: S.label }, props.label),
       h('div', { style: S.big }, props.value === undefined || props.value === null || props.value === '' ? '—' : String(props.value)),
       props.hint ? h('div', { style: S.meta }, props.hint) : null);
@@ -206,11 +212,12 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       const button=(title,work)=>h('button',{style:S.btn,disabled:busy,onClick:()=>run(work)},title);
       return h('div',{style:{overflowWrap:'anywhere'}},
         error?h('p',{style:S.err},error):null,
-        button('刷新',refresh),
-        s && button(s.paused?'恢复独处资格':'暂停独处',async()=>{
-          await jpost('/autonomy/pause',{paused:!s.paused,revision:s.revision});
-          await refresh();
-        }),
+        h('div',{style:{...S.actions,marginBottom:sectionGap}},
+          button('刷新',refresh),
+          s && button(s.paused?'恢复独处资格':'暂停独处',async()=>{
+            await jpost('/autonomy/pause',{paused:!s.paused,revision:s.revision});
+            await refresh();
+          })),
         s && h('div',{style:S.card},
           h('h3',{style:S.h3},names[s.reason]||s.reason),
           h('p',{style:S.p},'今日已领取 '+s.count+' 次 · 共保存 '+s.entries+' 段手记'),
@@ -229,6 +236,9 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
     }
 
     function RuntimeLogs({jget}) {
+      const pageSize=10;
+      const [page,setPage]=React.useState(1);
+      const top=React.useRef(null);
       const [data,setData]=React.useState(null);
       const [error,setError]=React.useState('');
       const [filter,setFilter]=React.useState('');
@@ -236,7 +246,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       const [busy,setBusy]=React.useState(false);
       const refresh=async()=>{
         setBusy(true);
-        try{setData(await jget('/logs'));setError('');}
+        try{setData(await jget('/logs'));setPage(1);setError('');}
         catch(e){setError(e.message);}
         finally{setBusy(false);}
       };
@@ -248,22 +258,36 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       const results={ok:'正常',denied:'拒绝',skipped:'跳过',error:'失败',started:'开始'};
       const rows=(data?.rows||[]).filter(r=>(!failures||['error','denied'].includes(r.result))
         && JSON.stringify(r).toLowerCase().includes(filter.trim().toLowerCase()));
-      return h('div',{style:{overflowWrap:'anywhere'}},
+      const pages=Math.ceil(rows.length/pageSize);
+      const start=(page-1)*pageSize;
+      const pager=bottom=>h('div',{style:{...S.actions,marginTop:sectionGap}},
+        h('span',{style:{...S.meta,marginRight:'auto'}},'共 '+rows.length+' 条 · 第 '+page+' / '+pages+' 页'),
+        ...[-1,1].map(step=>{
+          const disabled=page+step<1||page+step>pages;
+          return h('button',{key:step,disabled,style:disabled?{...S.btn,opacity:0.45,cursor:'default'}:S.btn,
+            onClick:()=>{
+              setPage(page+step);
+              if(bottom) top.current?.scrollIntoView({block:'start'});
+            }},step<0?'上一页':'下一页');
+        }));
+      return h('div',{ref:top,style:{overflowWrap:'anywhere'}},
         h('div',{style:S.card},
-          h('div',{style:{...S.row,gap:8,alignItems:'center'}},
-            h('input',{placeholder:'按追踪 ID、接口或工具筛选',value:filter,onChange:e=>setFilter(e.target.value),style:{minWidth:0,flex:'1 1 210px'}}),
-            h('label',null,h('input',{type:'checkbox',checked:failures,onChange:e=>setFailures(e.target.checked)}),'只看失败和拒绝'),
+          h('div',{style:S.actions},
+            h('input',{placeholder:'按追踪 ID、接口或工具筛选',value:filter,onChange:e=>{setFilter(e.target.value);setPage(1);},style:S.input}),
+            h('label',null,h('input',{type:'checkbox',checked:failures,onChange:e=>{setFailures(e.target.checked);setPage(1);}}),'只看失败和拒绝'),
             h('button',{style:S.btn,disabled:busy,onClick:refresh},'刷新日志')),
           data && h('p',{style:S.meta},'记忆插件 · '+state[data.memory]+'　桥接 · '+state[data.bridge]+'　每端最多显示最近 100 条。点击追踪 ID 可查看同一次请求。'),
-          error && h('p',{style:S.err},error)),
+          error && h('p',{style:S.err},error),
+          rows.length>0 && pager(false)),
         data && !rows.length && h('p',{style:S.meta},'暂无匹配记录'),
-        ...rows.map((r,i)=>h('div',{key:i,style:S.card},
+        ...rows.slice(start,start+pageSize).map((r,i)=>h('div',{key:start+i,style:S.card},
           h('div',{style:S.h3},new Date(r.ts).toLocaleString('zh-CN')+' · '+(r.component==='memory'?'记忆插件':'桥接')+' · '+
             (names[r.event]||r.event)+' · '+(results[r.result]||r.result)),
           h('div',{style:{...S.meta,fontFamily:MONO}},Object.entries(r).filter(([k])=>!['ts','component','event','result','traceId'].includes(k)).map(([k,v])=>k+'='+v).join('  ')),
           r.traceId && h('button',{style:{...S.btnTiny,maxWidth:'100%',overflowWrap:'anywhere'},onClick:()=>{
-            setFailures(false);setFilter(filter===r.traceId?'':r.traceId);
-          }},r.traceId))));
+            setPage(1);setFailures(false);setFilter(filter===r.traceId?'':r.traceId);
+          }},r.traceId))),
+        pages>1 && pager(true));
     }
 
     function Settings({jget,jpost,initial}) {
@@ -472,24 +496,33 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
         const prom = state?.promises || {};
         const works = state?.works;
         const mail = state?.mail;
-        return h('div', null,
-          state?.snapshot?.multi && h('div',{style:S.card},
-            h('h3',{style:S.h3},'此刻的感受与精力'),
-            h('p',{style:S.p},'精力 '+Math.round(state.snapshot.energy*100)+'% · 独处单次正文上限 '+state.snapshot.maxBody+' 字'),
-            ...state.snapshot.feelings.map(f=>h('p',{key:f.type,style:S.p},f.name+' '+Math.round(f.weight*100)+'% · '+f.cause)),
-            h('p',{style:S.meta},state.snapshot.hint||'现在没有明显的情绪起伏')),
-          h('div', { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 8 } },
-            h('button', { style: S.btn, disabled: busy, onClick: load }, busy ? '刷新中…' : '刷新')),
-          h('div', { style: S.row },
+        const snap = state?.snapshot?.multi ? state.snapshot : null;
+        const feelings = snap?.feelings || [];
+        const chip = { fontSize: 12, padding: '3px 8px', borderRadius: 7, background: 'rgba(127,127,127,.1)' };
+        return h('div', { style: { overflowWrap: 'anywhere' } },
+          h('section', { style: { ...S.card, display: 'grid', gap: sectionGap } },
+            h('div', { style: { ...S.actions, justifyContent: 'space-between' } },
+              h('h3', { style: { ...S.h3, margin: 0 } }, snap ? '此刻的感受与精力' : '现在的心情'),
+              h('button', { style: { ...S.btn, fontSize: 13 }, disabled: busy, onClick: load }, busy ? '刷新中…' : '刷新')),
+            h('div', null,
+              h('div', { style: { ...S.big, lineHeight: 1.5 } }, mood ? (mood.faded ? '已经散了' : mood.tone) : '没什么特别'),
+              mood && h('div', { style: S.meta }, [mood.hours + ' 小时前', mood.cause].filter(Boolean).join(' · '))),
+            snap && h('div', { style: S.actions },
+              h('span', { style: { ...chip, background: 'rgba(59,130,246,.12)' } }, '精力 ' + Math.round(snap.energy * 100) + '%'),
+              ...feelings.map(f => h('span', { key: f.type, style: chip }, f.name + ' ' + Math.round(f.weight * 100) + '%'))),
+            (snap || (mood && !mood.faded)) && h('details', { style: { fontSize: 12, lineHeight: 1.8 } },
+              h('summary', { style: { cursor: 'pointer', opacity: 0.75 } }, '查看状态详情'),
+              mood && !mood.faded && h('div', null, '心情强度 ' + mood.effective),
+              ...feelings.filter(f => f.cause && f.cause !== mood?.cause).map(f =>
+                h('div', { key: f.type }, f.name + ' · ' + f.cause)),
+              snap && h('div', null, '表达提示 · ' + (snap.hint?.replace(/^【此刻感受】/, '') || '现在没有明显的情绪起伏')),
+              snap && h('div', null, '独处单次正文上限 ' + snap.maxBody + ' 字'))),
+          h('div', { style: S.stats },
             h(Stat, {
+              wide: true,
               label: '长期记忆',
               value: mem.total,
-              hint: `core ${mem.core ?? 0} · important ${mem.important ?? 0} · normal ${mem.normal ?? 0}${mem.fading ? ` · 快淡忘 ${mem.fading}` : ''}`,
-            }),
-            h(Stat, {
-              label: '现在的心情',
-              value: mood ? (mood.faded ? '已经散了' : mood.tone) : '没什么特别',
-              hint: mood ? `${mood.hours} 小时前${mood.cause ? ' · ' + mood.cause : ''}${mood.faded ? '' : ` · 强度 ${mood.effective}`}` : '',
+              hint: `核心 ${mem.core ?? 0} · 重要 ${mem.important ?? 0} · 普通 ${mem.normal ?? 0}${mem.fading ? ` · 快淡忘 ${mem.fading}` : ''}`,
             }),
             h(Stat, { label: '承诺', value: prom.total, hint: prom.due ? `到点未提醒 ${prom.due}` : '没有到点的' }),
             h(Stat, {
@@ -500,7 +533,10 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
             h(Stat, {
               label: '作品库',
               value: works?.total,
-              hint: works ? `草稿 ${works.drafts} · 旧稿 ${works.versions} · 项目 ${works.projects}` : '',
+              hint: works ? h('div', { style: { display: 'flex', flexWrap: 'wrap', columnGap: 8 } },
+                h('span', null, '草稿 ' + works.drafts),
+                h('span', null, '旧稿 ' + works.versions),
+                h('span', null, '项目 ' + works.projects)) : '',
             }),
             h(Stat, {
               label: '信箱',
@@ -546,7 +582,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
                 h('div', { style: S.kt }, k),
                 h('div', { style: S.code }, v))))) : null,
 
-            h('div', { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' } },
+            h('div', { style: { ...S.actions, marginTop: 12 } },
               h('input', {
                 style: S.input,
                 value: draft,
@@ -638,14 +674,14 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
                   }, tuneDraft[f.key] ? '开' : '关')
                   : f.type === 'enum'
                     ? h('select', {
-                      style: { ...S.input, flex: '0 0 210px', minWidth: 170 },
+                      style: selectInput,
                       value: tuneDraft[f.key] ?? f.def,
                       disabled: tuneBusy || tune.found === false || (f.disabledWhen ? f.disabledWhen(tuneDraft) : false),
                       onChange: (ev) => setTuneDraft((d) => ({ ...d, [f.key]: ev.target.value })),
                     }, (f.options || []).map(([v, label]) => h('option', { key: v, value: v }, label)))
                     : h('input', {
                     type: 'number',
-                    style: { ...S.input, flex: '0 0 130px', minWidth: 110 },
+                    style: numberInput,
                     min: f.min, max: f.max, step: f.step,
                     value: tuneDraft[f.key] === undefined || tuneDraft[f.key] === null ? '' : tuneDraft[f.key],
                     disabled: tuneBusy || tune.found === false,
@@ -657,7 +693,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
               f.hint ? h('div', { style: S.meta }, f.hint) : null)))),
 
           tuningDirty() ? h('div', { style: { ...S.warn, marginBottom: 8 } }, '有未保存的改动') : null,
-          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+          h('div', { style: S.actions },
             h('button', {
               style: tuningDirty() ? S.btnPrimary : S.btn,
               disabled: tuneBusy || tune.found === false || !tuningDirty(),
@@ -776,7 +812,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
               h('div', { style: S.kt }, '已挂载'),
               h('div', null, mounted + ' 个会话',
                 h('span', { style: S.meta }, lastAt ? ' · 上次计算 ' + new Date(lastAt).toLocaleTimeString() : ' · 还没算过'))),
-            h('div', { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' } },
+            h('div', { style: { ...S.actions, marginTop: 12 } },
               h('button', {
                 style: on ? S.btn : S.btnPrimary,
                 disabled: injBusy,
@@ -800,14 +836,14 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
                 '只影响自注入；关掉的块不会出现在 system prompt 里。'),
               injRow('插在哪里（order）',
                 h('input', {
-                  type: 'number', style: { ...S.input, flex: '0 0 150px' }, min: 0, max: 20000, step: 10,
+                  type: 'number', style: numberInput, min: 0, max: 20000, step: 10,
                   value: injDraft?.order ?? '', disabled: injBusy,
                   onChange: (ev) => setInjDraft((d) => ({ ...d, order: ev.target.value === '' ? '' : Number(ev.target.value) })),
                 }),
                 '默认 10150，排在 DSH 自带那几段后面（尾巴变，缓存损失最小）。'),
               injRow('兜底刷新（毫秒）',
                 h('input', {
-                  type: 'number', style: { ...S.input, flex: '0 0 150px' }, min: 5000, max: 3600000, step: 5000,
+                  type: 'number', style: numberInput, min: 5000, max: 3600000, step: 5000,
                   value: injDraft?.refreshMs ?? '', disabled: injBusy,
                   onChange: (ev) => setInjDraft((d) => ({ ...d, refreshMs: ev.target.value === '' ? '' : Number(ev.target.value) })),
                 }),
@@ -827,7 +863,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
                 }),
                 '注意：桌面新会话的 cwd 也可能落在 qq-bridge 下，用 preset 更准。'),
               injDirty() ? h('div', { style: { ...S.warn, marginBottom: 8 } }, '有未保存的改动') : null,
-              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+              h('div', { style: S.actions },
                 h('button', {
                   style: injDirty() ? S.btnPrimary : S.btn,
                   disabled: injBusy || !injDirty(),
@@ -890,7 +926,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
           h('p',{style:S.meta},binding.bound?'仅此会话可使用记忆工具和自动注入。同名会话及其他办公会话不会共享记忆。':'当前没有会话可以使用记忆工具。'),
           h('p',{style:linked?S.ok:S.meta},'QQ 桥接映射 · '+(linked?'对应当前会话':binding.bridgeId?'对应其他会话':'未确认')),
           !binding.available?h('p',{style:S.warn},'暂时无法读取 DSH 会话列表，请稍后刷新。'):null,
-          h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
+          h('div',{style:S.actions},
             h('button',{style:S.btnPrimary,disabled:busy||!!binding.error||!binding.available,onClick:()=>{
               setChoosing(!choosing);setSessionId('');setQuery('');setRemoving(false);
             }},choosing?'取消选择':'选择会话'),
@@ -912,18 +948,15 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
               h('p',{style:S.warn},'该会话将获得现有记忆的读写权限。'+(binding.bound?'原会话的权限将立即撤销。':'')+
                 (binding.bridgeId!==sessionId?'选择不会更改 QQ 桥接的目标。':'')),
               h('button',{style:S.btnPrimary,disabled:busy,onClick:()=>bind(sessionId)},binding.bound?'确认换绑':'确认绑定')):null):null),
-        // 标题和简介之间空一行（≈14px），简介和 tab 之间空两行（≈32px）
-        h('div', { style: { ...S.meta, marginTop: 14, marginBottom: 32 } },
-          '给大肥鱼加上长期记忆、情绪、承诺、日记、作品库和信箱，并在这里做相应配置。'),
-        h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 } },
+        h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
           TABS.map(([k, label]) => h('button', {
-            key: k, style: tab === k ? S.tabOn : S.tab, onClick: () => setTab(k),
+            key: k, style: tab === k ? { ...S.tab, ...S.tabOn } : S.tab, onClick: () => setTab(k),
           }, label))),
 
         err ? h('div', { style: { ...S.err, marginTop: 8, whiteSpace: 'pre-wrap' } }, err) : null,
         msg ? h('div', { style: { ...S.ok, marginTop: 8, whiteSpace: 'pre-wrap' } }, msg) : null,
 
-        h('div', { style: { marginTop: 10 } },
+        h('div', { style: { marginTop: sectionGap } },
           tab === 'autonomy' ? h(Activity,{jget,jpost})
             : tab === 'logs' ? h(RuntimeLogs,{jget})
             : tab === 'dir' ? renderDir()

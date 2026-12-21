@@ -153,9 +153,13 @@ try{
     await button('独处与兴趣').click();
     await page.getByText(/勾勒天际线/).first().waitFor();
     await button('运行日志').click();
+    const logSearch=page.getByPlaceholder('按追踪 ID、接口或工具筛选');
+    await logSearch.fill('prompt-block');
     await page.getByText(/route=prompt-block/).first().waitFor();
     assert.equal(await page.getByText(/route=prompt-block/).count(),2);
+    await logSearch.fill('autonomy/commit');
     assert.equal(await page.getByText(/route=autonomy\/commit/).count(),2);
+    await logSearch.fill('');
     const panel=await page.locator('body').innerText();
     for(const value of [binding.grant,settingsToken,'勾勒天际线']) assert.ok(!panel.includes(value));
     unwrap(await host.workspace.archiveSession({sessionId:'session-fixture-A',stopActivity:true}),'archive');

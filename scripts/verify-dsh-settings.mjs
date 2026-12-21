@@ -72,6 +72,37 @@ try{
   try{
     await page.goto(origin+'/settings-test');
     await page.getByText('此刻的感受与精力',{exact:true}).waitFor();
+    const cause='完成了今天的写作，也整理好了年表和人物表';
+    await page.route('**/panel/state',route=>route.fulfill({json:{
+      mood:{tone:'像刚出锅的米饭，热气还没散',cause,hours:2,effective:6.88},
+      snapshot:{multi:true,energy:.6,maxBody:1200,feelings:[{type:'content',name:'满足',weight:.11,cause}]},
+      memory:{total:44,core:14,important:30},promises:{total:2},diary:{todaySections:3,lastDate:'2026-12-21'},
+      works:{total:107,drafts:101,versions:117,projects:4},mail:{total:16,unread:3}
+    }}),{times:1});
+    await button('刷新').click();
+    await page.getByText('满足 11%').waitFor();
+    const details=page.getByText('查看状态详情');
+    await details.click();
+    await page.getByText('心情强度 6.88').waitFor();
+    assert.equal(await page.getByText(cause).count(),1);
+    await details.click();
+    for(const width of [570,390]){
+      await page.setViewportSize({width,height:850});
+      const cards=await page.getByText('长期记忆',{exact:true}).first().evaluate(label=>
+        [...label.parentElement.parentElement.children].map(el=>el.getBoundingClientRect().toJSON()));
+      const [memory,a,b,c,d]=cards;
+      assert.equal(a.y,b.y);
+      assert.equal(c.y,d.y);
+      assert.equal(a.x,c.x);
+      assert.equal(b.x,d.x);
+      assert.equal(memory.right,b.right);
+      assert.equal(b.left-a.right,10);
+      assert.equal(c.top-a.bottom,10);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(width===570) assert.equal((await button('大肥鱼状态').boundingBox()).y,(await button('介绍').boundingBox()).y);
+      if(process.env.TEST_STATUS_PREVIEW) await page.locator('#panel').screenshot({path:process.env.TEST_STATUS_PREVIEW+width+'.png'});
+    }
+    await page.setViewportSize({width:1000,height:820});
     assert.equal(await password.count(),0);
     assert.equal((await page.request.get(origin+'/api/dfy-memory/binding')).status(),403);
     const endpoint=origin+'/api/dfy-memory/binding';
@@ -93,6 +124,7 @@ try{
     await page.getByText(/会话 ID.*fixture-chat-B/).waitFor();
     assert.equal(JSON.parse(fs.readFileSync(cfg.bindingFile,'utf8')).chatSessionId,'fixture-chat-B');
     await button('运行日志').click();
+    assert.equal(await button('运行日志').evaluate(el=>el.nextElementSibling.textContent),'介绍');
     await page.getByText(/会话绑定 · 正常/).first().waitFor();
     await page.getByLabel('只看失败和拒绝').check();
     await page.getByText(/接口 · 拒绝/).first().waitFor();
@@ -100,8 +132,47 @@ try{
     await button('刷新日志').click();
     await page.getByRole('button',{name:/^[a-f0-9-]{36}$/}).first().click();
     assert.match(await page.getByPlaceholder('按追踪 ID、接口或工具筛选').inputValue(),/^[a-f0-9-]{36}$/);
+    const search=page.getByPlaceholder('按追踪 ID、接口或工具筛选');
+    assert.deepEqual(await search.evaluate(el=>[el.offsetHeight,getComputedStyle(el).borderRadius]),[36,'7px']);
+    const rows=Array.from({length:21},(_,i)=>({ts:Date.now()-i,component:'memory',event:'tool',
+      result:i===20?'error':'ok',traceId:'fixture-log-'+i}));
+    await page.route('**/panel/logs',route=>route.fulfill({json:{memory:'ok',bridge:'empty',rows}}));
+    await search.fill('');
+    await button('刷新日志').click();
+    await button('fixture-log-0').waitFor();
+    assert.equal(await page.getByRole('button',{name:/^fixture-log-/}).count(),10);
+    assert.ok(await button('上一页').first().isDisabled());
+    await button('下一页').first().click();
+    await button('fixture-log-10').waitFor();
+    await button('下一页').last().click();
+    await button('fixture-log-20').waitFor();
+    assert.ok(await button('下一页').first().isDisabled());
+    await page.getByLabel('只看失败和拒绝').check();
+    await page.getByText('共 1 条 · 第 1 / 1 页',{exact:true}).waitFor();
+    await page.getByLabel('只看失败和拒绝').uncheck();
+    await button('下一页').first().click();
+    await button('刷新日志').click();
+    await button('fixture-log-0').waitFor();
+    await search.fill('no-such-trace');
+    await page.getByText('暂无匹配记录').waitFor();
     await button('独处与兴趣').click();
+    const checkSpacing=async label=>{
+      const action=button(label);
+      await action.waitFor();
+      const gaps=await action.evaluate(btn=>{
+        const a=btn.previousElementSibling.getBoundingClientRect();
+        const b=btn.getBoundingClientRect();
+        const status=btn.parentElement.nextElementSibling;
+        const card=status.getBoundingClientRect();
+        const next=status.nextElementSibling.getBoundingClientRect();
+        return [b.top>=a.bottom?b.top-a.bottom:b.left-a.right,card.top-b.bottom,next.top-card.bottom];
+      });
+      assert.deepEqual(gaps,[8,10,10]);
+    };
+    await checkSpacing('暂停独处');
     await button('暂停独处').click();
+    await page.setViewportSize({width:390,height:844});
+    await checkSpacing('恢复独处资格');
     await button('恢复独处资格').click();
     await button('暂停独处').waitFor();
     await page.setViewportSize({width:390,height:844});
