@@ -19,7 +19,9 @@
     "client.js",
     "cordis.patch.yml",
     "lib",
+    "!lib/AGENTS.md",
     "test",
+    "!test/ui",
     "scripts/demo-autonomy.mjs",
     "scripts/migrate-emotion.mjs",
     "scripts/verify-dsh-scope.mjs",
@@ -67,9 +69,20 @@
     "url": "https://github.com/TohsakaRain/dsh-dfy-memory/issues"
   },
   "scripts": {
+    "build:ui": "node scripts/build-ui.mjs",
+    "check:ui": "node scripts/build-ui.mjs --check",
+    "check:ui-only": "node scripts/check-ui-only.mjs",
+    "preview:ui": "node scripts/preview-ui.mjs",
+    "test:ui": "npm run check:ui && node --test test/ui/*.test.mjs",
     "test:dsh": "node scripts/verify-dsh-scope.mjs",
     "test:settings": "node scripts/verify-dsh-settings.mjs",
     "test:profile": "node scripts/verify-dsh-profile.mjs --ui",
     "test": "node selfcheck.mjs && node test-1129-features.mjs && node test-role-card-suite.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.57.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
   }
 }

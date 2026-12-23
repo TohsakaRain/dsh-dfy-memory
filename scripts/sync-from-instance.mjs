@@ -36,8 +36,8 @@ if (path.resolve(from) === to) {
   process.exit(1);
 }
 
-// client.js 也搬（2026-11-26 起）：开源版设置页标题已改成「大肥鱼记忆」，两边一致，不再有例外
-const files = ['index.js', 'selfcheck.mjs', 'client.js'];
+// M1 后 client.js 由 ui/ 构建，避免旧实例的产物覆盖仓库源码对应的版本。
+const files = ['index.js', 'selfcheck.mjs'];
 const libDir = path.join(from, 'lib');
 if (fs.existsSync(libDir)) {
   for (const n of fs.readdirSync(libDir)) {

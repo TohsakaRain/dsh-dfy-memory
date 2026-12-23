@@ -334,6 +334,8 @@ GET http://127.0.0.1:<DSH端口>/api/dfy-memory/prompt-block
 
 ## 自检
 
+设置页源码在 [ui/](ui/)，`client.js` 由 `npm run build:ui` 生成。执行 `npm ci` 后，`npm run preview:ui` 可用虚构数据独立预览，`npm run test:ui` 检查构建一致性并运行浏览器测试。详见 [设置页开发与 M1 验收](docs/m1-ui.md)。
+
 `npm test` 执行自检和临时数据测试。指定 `TEST_QQ_BRIDGE` 后同时验证桥接注入、权限和独处协议。`npm run test:dsh` 直接加载本机 DSH 的 Cordis、AgentRegistry、ToolRuntime 和 SystemPrompt，使用虚构 agent、临时目录和本机 HTTP 服务。它不会启动桌面程序、请求模型或登录 QQ。模块位置不同时将 `TEST_DSH_MODULES` 指向对应的 node_modules。
 
 ~~~powershell

@@ -32,7 +32,7 @@ node scripts/sync-from-instance.mjs D:/dfy/plugins/dsh-dfy-memory         # 真�
 | 文件 | 为什么不同步 |
 |---|---|
 | `cordis.patch.yml` | 实例里写的是真实盘符路径；仓库靠 `~/.dsh` 默认值 |
-| `client.js` | 设置页标题：实例「大肥鱼记忆」/ 仓库「AI 记忆」 |
+| `client.js` | M1 起在仓库的 `ui/` 修改设置页，运行 `npm run build:ui` 生成，详见 [前端开发](docs/m1-ui.md) |
 | `package.json` | 版本号和仓库地址要在仓库里手改 |
 | `README.md` | 更新记录在仓库里写 |
 

@@ -1,0 +1,50 @@
+export function mockPanel(){
+  const root='D:\\Preview';
+  const binding={available:true,bound:false,revision:0,sessions:[{id:'fixture',title:'虚构会话'}]};
+  const paths={dataRoot:root,defaultDataRoot:root,source:'default',derived:{memory:root+'\\memory'}};
+  const tuning={found:true,file:'preview/config.json',defaults:{injectEveryNWakes:4},values:{injectEveryNWakes:4},
+    spec:[{group:'记忆注入',fields:[{key:'injectEveryNWakes',type:'number',label:'注入间隔',min:2,max:20,step:1}]}]};
+  const injection={source:'default',settings:{enabled:false,refreshMs:60000,order:10150,presets:[],cwdContains:[],parts:['memory']}};
+  const activity={revision:1,reason:'ready',count:1,entries:1,continuity:true,selfContext:'今天给虚构的车站起了名字。',
+    reviews:[],traits:[],contactMode:'off',shares:[],interests:['车站'],intentions:[],history:[],
+    preview:{text:'继续完善车站设定。'},recent:[{id:'note',title:'站台',createdAt:1700000000000}]};
+  const rows=Array.from({length:21},(_,i)=>({ts:1700000000000-i,event:'tool',result:i?'ok':'error',component:'memory',traceId:'preview-'+i}));
+  const data={
+    binding,paths,tuning,'self-inject':injection,'autonomy/status':activity,
+    state:{memory:{total:47,core:14,important:33},mood:{tone:'轻松',effective:7,hours:2},promises:{total:2},
+      snapshot:{multi:true,energy:.6,maxBody:1200,feelings:[{type:'curiosity',name:'好奇',weight:.4,cause:'虚构的车站'}]}},
+    logs:{memory:'ok',bridge:'empty',rows},
+  };
+  const response=(value,status=200)=>Response.json({ok:status===200,...value},{status});
+  return async(input,options={})=>{
+    const url=new URL(input,location.href);
+    const prefix='/api/dfy-memory/panel/';
+    if(url.origin!==location.origin||!url.pathname.startsWith(prefix))throw Error('Preview only');
+    const key=url.pathname.slice(prefix.length);
+    if(options.method==='POST'){
+      const body=JSON.parse(options.body);
+      if(key==='binding'){
+        binding.id=body.chatSessionId;
+        binding.bound=!!binding.id;
+        binding.revision++;
+      }else if(key==='paths')paths.dataRoot=body.dataRoot;
+      else if(key==='open')return response({});
+      else if(key==='tuning'){
+        Object.assign(tuning.values,body.patch);
+        tuning.changed=Object.keys(body.patch);
+      }else if(key==='self-inject')Object.assign(injection.settings,body);
+      else if(key==='autonomy/entry')return response({entry:{body:'这是一篇虚构手记。'}});
+      else if(key.startsWith('autonomy/')){
+        const field=key.split('/')[1];
+        if(field==='contact')activity.contactMode=body.mode;
+        else if(field==='pause')activity.paused=body.paused;
+        else if(['reflection','growth','guidance','sharing','continuity'].includes(field))activity[field]=body.enabled;
+        else return response({error:'未模拟该操作'},404);
+        return response({});
+      }else return response({error:'未模拟该操作'},404);
+    }
+    if(key==='fs')return response({path:url.searchParams.get('path')||root,dirs:['示例']});
+    if(key==='paths'&&url.searchParams.has('probe'))return response({...paths,probe:{candidate:{path:url.searchParams.get('probe'),exists:false}}});
+    return Object.hasOwn(data,key)?response(data[key]):response({error:'未模拟该接口'},404);
+  };
+}
