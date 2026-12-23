@@ -11,6 +11,22 @@ const temp=t=>{
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 };
+test('R4c logs bounded references and sanitized emotions without raw identifiers',t=>{
+  const dir=temp(t);
+  const log=createRuntimeLog(dir,'bridge');
+  log('injection',{refs:['private-id',...Array(150).fill('cs-0123456789ab')],
+    feelings:[{type:'joy',weight:0.5,cause:'private-cause'},{type:'private-type',weight:1}],
+    source:'keyword:private-text',score:8,affinity:9,variant:'full'});
+  log('usage',{source:'reflect',totalTokens:4321,step:1,turn:2});
+  const raw=fs.readFileSync(path.join(dir,'bridge.jsonl'),'utf8');
+  assert.ok(!raw.includes('private'));
+  const [first,second]=raw.trim().split('\n').map(JSON.parse);
+  assert.equal(first.refs.length,128);
+  assert.deepEqual(first.feelings,[{type:'joy',weight:0.5}]);
+  assert.equal(first.affinity,9);
+  assert.equal(second.totalTokens,4321);
+  assert.equal(second.source,'reflect');
+});
 test('bounded rotation, restart, disabled and failed writes',t=>{
   const dir=temp(t);
   const cfg={maxBytes:1024,backups:2};

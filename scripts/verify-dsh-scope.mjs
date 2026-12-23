@@ -131,6 +131,12 @@ try {
     assert.equal((await call(reflect,'mcp__snowluma__qq_send_message',{})).isError,true);
     assert.equal(unexpectedCalls,0);
   }
+  const spark={action:'spark',title:'窗边的光斑'};
+  assert.equal((await call(office,'dfy_intention',spark)).isError,true);
+  assert.equal((await call(reflect,'dfy_intention',spark)).isError,true);
+  const result=await call(a,'dfy_intention',spark);
+  assert.equal(result.isError,false);
+  assert.equal(JSON.parse(result.value.message).created,true);
   const save=agent=>call(agent,'dfy_memory_save',{text:'虚构灯塔测试'});
   assert.equal((await save(office)).isError,true);
   assert.equal((await save(reflect)).isError,true);

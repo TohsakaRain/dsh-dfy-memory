@@ -126,7 +126,8 @@ test('fresh wake wins over delayed tick, only accepted changes advance the versi
   const memory={sessionId:'sid',revision:1,grant:'fixture'};
   const payload={memory,dshBase:'http://127.0.0.1:12345',wakeNumber:3};
   let version='A',late,first=true;
-  const response=v=>Response.json({ok:true,small:'small',full:'current '+v,priority:'current',memoryVersion:v,mode:'cadence',every:4,phase:2});
+  let selfContext='';
+  const response=v=>Response.json({ok:true,small:'small',full:'current '+v,priority:'current',memoryVersion:v,selfContext,mode:'cadence',every:4,phase:2});
   plugin.apply({config:{...plugin.config,parts:'all'},log(){},provide:(k,v)=>services[k]=v,on:(k,v)=>hooks[k]=v,
     memoryTransport:async()=>{
       if(first){first=false;return new Promise(resolve=>late=resolve)}
@@ -142,6 +143,16 @@ test('fresh wake wins over delayed tick, only accepted changes advance the versi
   await prepare();
   assert.equal(hooks.inject(payload),'current');
   assert.equal(hooks.inject({...payload,wakeNumber:6}),'current A');
+  selfContext='recent';
+  await prepare();
+  assert.equal(hooks.inject(payload),'current\n\nrecent');
+  const accepted=await prepare();
+  assert.equal(hooks.inject(payload),'current\n\nrecent');
+  accepted();
+  await prepare();
+  assert.equal(hooks.inject(payload),'current');
+  assert.equal(hooks.inject({...payload,wakeNumber:6}),'current A\n\nrecent');
+  selfContext='';
   version='B';
   await prepare();
   assert.equal(hooks.inject(payload),'current B');

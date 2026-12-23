@@ -152,6 +152,8 @@ try{
     assert.equal(services['autonomy.status']().reason,'saved');
     await button('独处与兴趣').click();
     await page.getByText(/勾勒天际线/).first().waitFor();
+    await page.getByText(/独处时发现/).first().waitFor();
+    await page.getByText(/尚未写下片段/).first().waitFor();
     await button('运行日志').click();
     const logSearch=page.getByPlaceholder('按追踪 ID、接口或工具筛选');
     await logSearch.fill('prompt-block');

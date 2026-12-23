@@ -198,7 +198,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       const [entry,setEntry]=React.useState(null);
       const [error,setError]=React.useState('');
       const [busy,setBusy]=React.useState(false);
-      const names={propose:'产生念头',progress:'留下片段',finish:'完成',defer:'延期',drop:'放下',rest:'休息',
+      const names={propose:'产生念头',progress:'留下片段',finish:'完成',defer:'延期',drop:'放下',rest:'休息',review:'自我反思',
         running:'进行中',expired:'已过期',cancelled:'已取消',aborted:'中断',ready:'预算可用',disabled:'已停用',
         unbound:'未绑定',busy:'已有任务',paused:'已暂停',capacity:'容量已满',cooldown:'冷却中','daily-limit':'今日已达上限'};
       const format=t=>new Date(t).toLocaleString('zh-CN');
@@ -223,11 +223,113 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
           h('p',{style:S.p},'今日已领取 '+s.count+' 次 · 共保存 '+s.entries+' 段手记'),
           ['cooldown','daily-limit','busy'].includes(s.reason)?h('p',null,'最早可再尝试 '+format(s.nextEligibleAt)):null,
           h('p',{style:S.meta},'此处仅显示记忆端预算。桥接开启后台运行后才会消耗模型用量，实际运行还取决于会话是否空闲。')),
-        s && h('div',{style:S.card},h('h3',{style:S.h3},'兴趣与未完成的念头'),
-          h('p',null,s.interests.join(' · ')||'尚未记录兴趣'),
-          ...s.intentions.map(i=>h('p',{key:i.id,style:S.p},i.title+' · '+i.nextStep+(i.status==='deferred'?'（推迟至 '+format(i.notBefore)+'）':'')))),
+        typeof s?.selfContext==='string' && h('div',{style:S.card},
+          h('h3',{style:S.h3},'主会话可见内容 · 预览'),
+          h('p',{style:{...S.p,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},s.continuity?(s.selfContext||'暂时没有可带入聊天的经历或念头。'):'已关闭，之前带入聊天的内容仍会保留。'),
+          h('p',{style:S.meta},'完整注入时随记忆更新，最多 200 字。独处可以另写一句给自己的摘要。私密正文不会自动带入聊天，分享权限单独设置。'),
+          s.reason==='busy'?h('p',{style:S.meta},'本次独处结束后可切换。'):
+            button(s.continuity?'关闭近况同步':'开启近况同步',async()=>{
+              await jpost('/autonomy/continuity',{enabled:!s.continuity,revision:s.revision});
+              await refresh();
+            })),
+        Array.isArray(s?.reviews) && h('div',{style:S.card},
+          h('h3',{style:S.h3},'自我反思与认知 · '+(s.reflection?'已开启':'已关闭')),
+          h('p',{style:S.meta},'在已有独处机会中回看相隔至少 24 小时的相关决定与经历。每 7 天最多写一次。正文私密，只有另写的近况摘要可进入聊天。'),
+          s.reason==='busy'?h('p',{style:S.meta},'本次独处结束后可调整。'):
+            button(s.reflection?'关闭自我反思':'开启自我反思',async()=>{
+              await jpost('/autonomy/reflection',{enabled:!s.reflection,revision:s.revision});
+              await refresh();
+            }),
+          s.reflection&&!s.reviews.length&&h('p',{style:S.meta},'暂时没有回顾。圆子可以选择跳过。'),
+          ...s.reviews.map(r=>h('details',{key:r.id,style:S.p},
+            h('summary',null,format(r.createdAt)+' · '+r.evidence.map(e=>names[e.action]).join(' → ')),
+            h('div',{style:S.meta},r.evidence.map(e=>format(e.at)+' '+names[e.action]).join(' → ')),
+            h('div',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},r.body),
+            h('p',{style:S.meta},r.selfSummary?'给自己的摘要 · '+r.selfSummary:'仅保留私密正文'),
+            s.reason!=='busy'&&button('移除这次回顾',async()=>{
+              if(!window.confirm('移除这篇回顾及摘要？保留原始手记和已有聊天记录。'))return;
+              await jpost('/autonomy/forgetReview',{id:r.id,revision:s.revision});
+              await refresh();
+            })))),
+        Array.isArray(s?.traits) && h('div',{style:S.card},
+          h('h3',{style:S.h3},'经历与人格成长 · '+(s.growth?'已开启':'已关闭')),
+          h('p',{style:S.meta},'独处时可以记录自己的偏好、观点和习惯。每类保留一条，至少 3 天有手记支持且首尾相隔满 7 天后，才会随近况进入聊天。'),
+          s.reason==='busy'?h('p',{style:S.meta},'本次独处结束后可调整。'):
+            button(s.growth?'关闭人格成长':'开启人格成长',async()=>{
+              await jpost('/autonomy/growth',{enabled:!s.growth,revision:s.revision});
+              await refresh();
+            }),
+          s.growth&&!s.continuity&&h('p',{style:S.meta},'近况同步已关闭，成长记录仅供独处和此处查看。'),
+          s.growth&&!s.traits.length&&h('p',{style:S.meta},'尚未记录观察。不会从旧手记自动推断。'),
+          ...s.traits.map(t=>h('div',{key:t.kind,style:{...S.p,overflowWrap:'anywhere'}},
+            h('strong',null,t.label+' · '+(t.established?'已形成':'观察中')),
+            h('div',null,t.text),
+            h('div',{style:S.meta},'有 '+t.days+' 天的手记支持 · 首次 '+format(t.first)+' · 最近 '+format(t.last)),
+            s.reason!=='busy'&&button('移除这条'+t.label,async()=>{
+              if(!window.confirm('移除这条观察及其累计记录？原始手记和已有聊天记录将保留。'))return;
+              await jpost('/autonomy/forgetTrait',{kind:t.kind,revision:s.revision});
+              await refresh();
+            })))),
+        s?.preview && h('div',{style:S.card},
+          h('h3',{style:S.h3},'独处建议 · '+(s.guidance?'已开启':'已关闭')),
+          h('p',{style:S.p},'当前预览'+(s.preview.energy==null?'':' · 精力 '+Math.round(s.preview.energy*100)+'%')),
+          h('p',{style:S.p},s.preview.text,s.preview.title?'「'+s.preview.title+'」':''),
+          h('p',{style:S.meta},'开启后，下次独处会参考感受和已有进展排列候选。预览不调用模型，也不占用独处次数。'),
+          s.reason==='busy'?h('p',{style:S.meta},'本次独处结束后可切换。'):
+            button(s.guidance?'关闭独处建议':'开启独处建议',async()=>{
+              await jpost('/autonomy/guidance',{enabled:!s.guidance,revision:s.revision});
+              await refresh();
+            })),
+        s?.contactMode && h('div',{style:S.card},
+          h('h3',{style:S.h3},'主动联系'),
+          h('label',null,'私聊策略 ',h('select',{value:s.contactMode,disabled:busy||s.reason==='busy',
+            onChange:e=>{
+              const mode=e.target.value;
+              run(async()=>{
+                await jpost('/autonomy/contact',{mode,revision:s.revision});
+                await refresh();
+              });
+            }},
+            h('option',{value:'off'},'沿用原策略'),
+            h('option',{value:'natural'},'自然联系'),
+            h('option',{value:'topics'},'只聊具体话题'))),
+          h('p',{style:S.p},'有想分享的经历或待说的念头时，至少安静 30 分钟再考虑。自然联系还允许安静 4 小时后随意问候。'),
+          h('p',{style:S.meta},'新策略只在 9:00 至 22:00 之间考虑主动联系。精力不足、情绪紧绷或上次主动发言后 12 小时内没有回应时，先不打扰。正常回复和承诺提醒不受影响。'),
+          s.reason==='busy'&&h('p',{style:S.meta},'本次独处结束后可切换。')),
+        s?.shares && h('div',{style:S.card},
+          h('h3',{style:S.h3},'主动分享 · '+(s.sharing?'已开启':'已关闭')),
+          h('p',{style:S.meta},'仅在已有的私聊主动机会中考虑明确想分享的新手记。到时不自动发送，暂停独处也会暂停分享。'),
+          s.reason!=='busy' && button(s.sharing?'关闭主动分享':'开启主动分享',async()=>{
+            await jpost('/autonomy/sharing',{enabled:!s.sharing,revision:s.revision});
+            await refresh();
+          }),
+          !s.shares.length && h('p',{style:S.meta},'还没有记录想主动分享的经历。'),
+          ...s.shares.map((e,i)=>h('div',{key:i,style:S.p},e.title+' · '+(
+            e.state==='waiting'?'最早考虑于 '+format(e.due):
+            ({opened:'已查看，未确认发送',shared:'已分享（模型标记）',dismiss:'已放下'})[e.state]||e.state)))),
+        s && h('div',{style:S.card},h('h3',{style:S.h3},'兴趣方向 · '+s.interests.length),
+          s.interestDetails?.length>0 && h('p',{style:S.meta},'按实际留下手记的天数计算。探索满 3 天算深入，连续 14 天没有新念头或进展开始冷却，30 天后搁置。再次投入时保留以往积累。'),
+          !s.interests.length && h('p',{style:S.meta},'还没有明确的兴趣方向。零散的灵感会单独记在下面。'),
+          ...(s.interestDetails||s.interests.map(label=>({id:label,label}))).map(i=>
+            h('div',{key:i.id,style:{...S.p,overflowWrap:'anywhere'}},h('strong',null,i.label),
+              i.stageLabel && h('span',null,' · '+i.stageLabel),
+              i.stageLabel && h('div',{style:S.meta},'探索 '+i.activityDays+' 天 · '+i.fragments+' 段手记 · '+
+                (i.idleDays?i.idleDays+' 天前有新动态':'最近一天有新动态')+
+                (i.revivedAt?' · 上次重新燃起 '+format(i.revivedAt):'')),
+              i.source && h('div',{style:S.meta},(i.source==='chat'?'聊天中发现':'独处时发现')+' · '+format(i.createdAt)+
+                ' · 未完成 '+i.openCount+' 项'+(i.lastEngagedAt?' · 最近创作 '+format(i.lastEngagedAt):''))))),
+        s && h('div',{style:S.card},h('h3',{style:S.h3},'未完成的念头 · '+s.intentions.length),
+          !s.intentions.length && h('p',{style:S.meta},'暂时没有想继续的事。'),
+          ...s.intentions.map(i=>h('div',{key:i.id,style:S.p},
+            h('strong',null,i.title),
+            h('div',{style:S.meta},(i.source==='chat'?'聊天':'独处')+' · '+format(i.createdAt)+' · '+(i.interest||'独立灵感')+
+              ' · '+(i.fragments?i.fragments+' 段手记':'尚未写下片段')),
+            i.purpose&&h('div',null,i.purpose),
+            i.nextStep&&h('div',null,'下一步 · '+i.nextStep),
+            i.status==='deferred'&&h('div',{style:S.meta},'推迟至 '+format(i.notBefore)) ))),
         s && h('div',{style:S.card},h('h3',{style:S.h3},'最近尝试'),
-          ...s.history.map((a,i)=>h('div',{key:i,style:S.p},format(a.startedAt)+' · '+(names[a.outcome]||a.outcome)+(a.reasonCode?' · '+a.reasonCode:'')))),
+          ...s.history.map((a,i)=>h('div',{key:i,style:S.p},format(a.startedAt)+' · '+(names[a.outcome]||a.outcome)+(a.reasonCode?' · '+a.reasonCode:''),
+            a.advice&&h('div',{style:S.meta},'当时的建议 · '+a.advice)))),
         s && h('div',{style:S.card},h('h3',{style:S.h3},'私人手记'),
           ...s.recent.map(e=>h('div',{key:e.id},button(e.title+' · '+format(e.createdAt),async()=>{
             setEntry((await jpost('/autonomy/entry',{id:e.id})).entry);
@@ -253,7 +355,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
       React.useEffect(()=>{refresh();},[]);
       const state={ok:'有记录',empty:'暂无日志',unconfigured:'未配置',unavailable:'读取失败'};
       const names={start:'启动',stop:'退出',tool:'工具',http:'接口',binding:'会话绑定',mount:'工具挂载',
-        incoming:'收到消息',reply:'已回复',prompt:'模型投递',plugin:'插件',injection:'记忆注入',
+        wake:'唤醒',turn:'模型回合',decision:'行为选择',usage:'模型用量',incoming:'收到消息',reply:'已回复',prompt:'模型投递',plugin:'插件',injection:'记忆注入',
         'self-inject':'自注入',autonomy:'独处',mood:'心情',affinity:'关系'};
       const results={ok:'正常',denied:'拒绝',skipped:'跳过',error:'失败',started:'开始'};
       const rows=(data?.rows||[]).filter(r=>(!failures||['error','denied'].includes(r.result))
