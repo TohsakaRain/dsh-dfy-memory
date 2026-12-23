@@ -35,6 +35,14 @@ try{
     const dest=path.join(profile,'node_modules',name);
     fs.mkdirSync(dest,{recursive:true});
     for(const f of files) fs.cpSync(path.join(src,f),path.join(dest,f),{recursive:true});
+    if(name==='dsh-dfy-memory' && process.argv.includes('--m0')){
+      const entry=path.join(dest,'index.js');
+      const marker='export function apply(ctx, config = {}) {';
+      const src=fs.readFileSync(entry,'utf8');
+      assert(src.includes(marker));
+      fs.copyFileSync(path.join(root,'scripts','m0-session.mjs'),path.join(dest,'m0-session.mjs'));
+      fs.writeFileSync(entry,"import {probe} from './m0-session.mjs';\n"+src.replace(marker,marker+'\n  probe(ctx,config);'));
+    }
     cfg.dsh.profile.bundles.push(name);
     cfg.dependencies[name]='file:node_modules/'+name;
   }
@@ -64,6 +72,18 @@ try{
   for(let i=0;i<50&&!fs.existsSync(log);i++) await new Promise(r=>setTimeout(r,100));
   assert.ok(fs.existsSync(log),'Memory plugin did not start');
   console.log('DSH web listening on loopback, memory plugin started');
+  if(process.argv.includes('--m0')){
+    const result=path.join(config.dataRoot,'probe.json');
+    for(let i=0;i<200&&!fs.existsSync(result);i++)await new Promise(r=>setTimeout(r,100));
+    const probe=JSON.parse(fs.readFileSync(result,'utf8'));
+    console.log(probe);
+    assert.equal(probe.archived,true);
+    assert.equal(probe.error,undefined);
+    assert.ok(probe.cancel && probe.attached && !probe.memory && probe.tools===0);
+    assert.equal(probe.owned.length,5);
+    assert.ok(probe.owned.every(x=>x.cancel && x.tools===0 && !x.attached && !x.session));
+    fs.writeFileSync('m0-session.json',JSON.stringify(probe));
+  }
   if(process.argv.includes('--ui')){
     const {chromium}=createRequire(path.resolve(process.env.TEST_DSH_DESKTOP||path.join(os.homedir(),'.dsh','profiles','desktop'),'package.json'))('playwright-core');
     browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});

@@ -11,6 +11,10 @@ logs/
 *.bak-*
 
 # 运行产物
+/m0-*.json
+/m0-usage.local.md
+AGENTS.local.md
+/artifacts/ui/
 npm-debug.log*
 *.tgz
 .DS_Store

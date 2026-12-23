@@ -1,0 +1,545 @@
+{
+  "start": "2026-12-23T14:41:08.440Z",
+  "node": "v24.22.1",
+  "zone": "Asia/Hong_Kong",
+  "seed": 20261221,
+  "sets": [
+    {
+      "scale": 1,
+      "count": 47,
+      "bytes": 46293,
+      "batches": [],
+      "contracts": {
+        "GET state": [
+          "archive",
+          "archiveLog",
+          "diary",
+          "mail",
+          "memory",
+          "mood",
+          "ok",
+          "paths",
+          "promises",
+          "snapshot",
+          "window",
+          "windowDebug",
+          "works"
+        ],
+        "GET prompt-block?parts=all&plan=1": [
+          "chars",
+          "every",
+          "full",
+          "fullChars",
+          "memoryVersion",
+          "mode",
+          "ok",
+          "phase",
+          "priority",
+          "selection",
+          "selfContext",
+          "small",
+          "snapshot",
+          "stateMetrics"
+        ]
+      },
+      "sequence": [],
+      "observations": [
+        {
+          "ms": 0.005,
+          "op": 0,
+          "rss": 79265792,
+          "heapTotal": 19419136,
+          "heapUsed": 9399912,
+          "external": 4986124,
+          "arrayBuffers": 277651,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap"
+          ],
+          "disk": 48001
+        },
+        {
+          "ms": 60931.129,
+          "op": 59,
+          "rss": 87216128,
+          "heapTotal": 15486976,
+          "heapUsed": 12212472,
+          "external": 6512352,
+          "arrayBuffers": 1706091,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 65584
+        },
+        {
+          "ms": 121928.452,
+          "op": 118,
+          "rss": 90976256,
+          "heapTotal": 16535552,
+          "heapUsed": 12526072,
+          "external": 4936878,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77783
+        },
+        {
+          "ms": 181946.324,
+          "op": 176,
+          "rss": 90333184,
+          "heapTotal": 24399872,
+          "heapUsed": 12769496,
+          "external": 4978632,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77872
+        },
+        {
+          "ms": 242957.395,
+          "op": 235,
+          "rss": 98230272,
+          "heapTotal": 32264192,
+          "heapUsed": 12821792,
+          "external": 5053926,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77896
+        },
+        {
+          "ms": 303947.632,
+          "op": 294,
+          "rss": 99459072,
+          "heapTotal": 33050624,
+          "heapUsed": 13109168,
+          "external": 4941944,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77896
+        },
+        {
+          "ms": 364879.455,
+          "op": 353,
+          "rss": 99799040,
+          "heapTotal": 17321984,
+          "heapUsed": 13106648,
+          "external": 4759360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77896
+        },
+        {
+          "ms": 425795.34,
+          "op": 412,
+          "rss": 99446784,
+          "heapTotal": 24399872,
+          "heapUsed": 13157568,
+          "external": 5071360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77896
+        },
+        {
+          "ms": 486593.496,
+          "op": 471,
+          "rss": 99876864,
+          "heapTotal": 32788480,
+          "heapUsed": 13169664,
+          "external": 5176040,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77896
+        },
+        {
+          "ms": 547439.655,
+          "op": 530,
+          "rss": 100847616,
+          "heapTotal": 17321984,
+          "heapUsed": 13317248,
+          "external": 4759360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77929
+        },
+        {
+          "ms": 607463.636,
+          "op": 588,
+          "rss": 100962304,
+          "heapTotal": 24662016,
+          "heapUsed": 13286240,
+          "external": 5071360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77987
+        },
+        {
+          "ms": 667513.742,
+          "op": 646,
+          "rss": 101302272,
+          "heapTotal": 17321984,
+          "heapUsed": 13317464,
+          "external": 4759360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 727577.233,
+          "op": 704,
+          "rss": 100544512,
+          "heapTotal": 24662016,
+          "heapUsed": 13293432,
+          "external": 5203222,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 787658.061,
+          "op": 762,
+          "rss": 101355520,
+          "heapTotal": 17321984,
+          "heapUsed": 13296544,
+          "external": 4936878,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 847914.186,
+          "op": 820,
+          "rss": 101072896,
+          "heapTotal": 24399872,
+          "heapUsed": 13298088,
+          "external": 5439764,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 908931.275,
+          "op": 879,
+          "rss": 101556224,
+          "heapTotal": 33050624,
+          "heapUsed": 13313712,
+          "external": 5176040,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 969933.253,
+          "op": 938,
+          "rss": 101703680,
+          "heapTotal": 17584128,
+          "heapUsed": 13315216,
+          "external": 4759360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 1029957.241,
+          "op": 996,
+          "rss": 101335040,
+          "heapTotal": 24924160,
+          "heapUsed": 13316928,
+          "external": 4959378,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 77998
+        },
+        {
+          "ms": 1089990.088,
+          "op": 1054,
+          "rss": 101572608,
+          "heapTotal": 17584128,
+          "heapUsed": 13319944,
+          "external": 4759360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78053
+        },
+        {
+          "ms": 1149993.326,
+          "op": 1112,
+          "rss": 101609472,
+          "heapTotal": 17584128,
+          "heapUsed": 13314912,
+          "external": 5203222,
+          "arrayBuffers": 413007,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1210981.51,
+          "op": 1171,
+          "rss": 101629952,
+          "heapTotal": 17059840,
+          "heapUsed": 13338424,
+          "external": 4888776,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1271049.471,
+          "op": 1229,
+          "rss": 101789696,
+          "heapTotal": 24399872,
+          "heapUsed": 13338408,
+          "external": 4893842,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1331137.724,
+          "op": 1287,
+          "rss": 102432768,
+          "heapTotal": 17321984,
+          "heapUsed": 13328944,
+          "external": 4871342,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1392164.713,
+          "op": 1346,
+          "rss": 102518784,
+          "heapTotal": 17059840,
+          "heapUsed": 13347104,
+          "external": 5025704,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1453189.058,
+          "op": 1405,
+          "rss": 102457344,
+          "heapTotal": 17846272,
+          "heapUsed": 13343600,
+          "external": 4888776,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1514185.323,
+          "op": 1464,
+          "rss": 102359040,
+          "heapTotal": 17321984,
+          "heapUsed": 13342872,
+          "external": 4954312,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1575185.609,
+          "op": 1523,
+          "rss": 102486016,
+          "heapTotal": 17321984,
+          "heapUsed": 13363208,
+          "external": 4888776,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1636168.188,
+          "op": 1582,
+          "rss": 102375424,
+          "heapTotal": 24662016,
+          "heapUsed": 13362232,
+          "external": 5071360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1696232.483,
+          "op": 1640,
+          "rss": 102555648,
+          "heapTotal": 33312768,
+          "heapUsed": 13378448,
+          "external": 5058992,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1757211.542,
+          "op": 1699,
+          "rss": 102445056,
+          "heapTotal": 17584128,
+          "heapUsed": 13371224,
+          "external": 4759360,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        },
+        {
+          "ms": 1800035.748,
+          "op": 1741,
+          "rss": 102244352,
+          "heapTotal": 17584128,
+          "heapUsed": 13264272,
+          "external": 4776794,
+          "arrayBuffers": 397393,
+          "resources": [
+            "PipeWrap",
+            "TCPServerWrap",
+            "TCPSocketWrap",
+            "TCPSocketWrap"
+          ],
+          "disk": 78099
+        }
+      ]
+    }
+  ],
+  "end": "2026-12-23T15:11:08.539Z"
+}

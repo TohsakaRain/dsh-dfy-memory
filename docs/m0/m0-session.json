@@ -1,0 +1,42 @@
+{
+  "createMs": 19.078300000000127,
+  "attached": true,
+  "preset": "dfy-reflect",
+  "tools": 0,
+  "memory": false,
+  "cancel": true,
+  "archived": true,
+  "attachedAfterArchive": true,
+  "owned": [
+    {
+      "tools": 0,
+      "cancel": true,
+      "attached": false,
+      "session": false
+    },
+    {
+      "tools": 0,
+      "cancel": true,
+      "attached": false,
+      "session": false
+    },
+    {
+      "tools": 0,
+      "cancel": true,
+      "attached": false,
+      "session": false
+    },
+    {
+      "tools": 0,
+      "cancel": true,
+      "attached": false,
+      "session": false
+    },
+    {
+      "tools": 0,
+      "cancel": true,
+      "attached": false,
+      "session": false
+    }
+  ]
+}

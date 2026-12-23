@@ -102,7 +102,9 @@ try {
   const verify=async(a,n)=>{
     const assembly=await ctx.systemPrompt.assemble({scope:a});
     assert.equal(assembly.tools.filter(t=>t.name?.startsWith('dfy_')).length,n);
-    assert.equal(assembly.sections.some(s=>s.name==='dfy:memory'),n>0);
+    const memory=assembly.sections.filter(s=>s.name==='dfy:memory');
+    assert.equal(memory.length,n>0?1:0);
+    if(process.argv.includes('--m0')&&n)console.log('Assembly',assembly.sections.map(s=>[s.name,s.order]));
     assert.equal(schemas().filter(t=>t.name.startsWith('dfy_')).length,0);
   };
   const office=await start('office');

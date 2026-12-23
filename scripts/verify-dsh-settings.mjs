@@ -56,13 +56,17 @@ try{
       create({staticModules}){
         const plugin=this.module.factory(id=>staticModules[id]);
         const root=staticModules['react-dom/client'].createRoot(document.getElementById('panel'));
-        plugin.apply({slots:{inject:(name,cb)=>cb(),register:(spec,render)=>root.render(render())}});
+        plugin.apply({slots:{inject:(name,cb)=>cb(),register:(spec,render)=>{
+          ${process.argv.includes('--m0')?'window.mount=()=>root.render(render());window.unmount=()=>root.render(null);':''}
+          root.render(render());
+        }}});
         // 仅挂载当前插件，保留空的宿主启动页。
         return {manifest:{plugins:[{id:'fixture',immediately:true}]},prefetch:()=>new Promise(()=>{})};
       }
     };
     </script><script src="/client.js"></script><script type="module" src="/${index}"></script>`);
   browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});
+  if(process.argv.includes('--m0')) await (await import('./m0-ui.mjs')).measure({browser,origin,cfg});
   const page=await browser.newPage({viewport:{width:1000,height:820}});
   page.setDefaultTimeout(6000);
   const errors=[];
