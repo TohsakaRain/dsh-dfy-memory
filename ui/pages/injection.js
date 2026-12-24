@@ -23,6 +23,7 @@ export function useInjection({tab, jget, jpost, setErr, setMsg, flash}) {
       const s = r?.settings || {};
       setInjDraft({
         enabled: s.enabled === true,
+        delivery: s.delivery || 'snapshot',
         order: s.order ?? 10150,
         refreshMs: s.refreshMs ?? 60000,
         presets: (s.presets || []).join(', '),
@@ -41,6 +42,7 @@ export function useInjection({tab, jget, jpost, setErr, setMsg, flash}) {
     const out = {};
     const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
     if ((injDraft.enabled === true) !== (cur.enabled === true)) out.enabled = injDraft.enabled === true;
+    if (injDraft.delivery !== (cur.delivery || 'snapshot')) out.delivery = injDraft.delivery;
     if (Number(injDraft.order) !== Number(cur.order)) out.order = Number(injDraft.order);
     if (Number(injDraft.refreshMs) !== Number(cur.refreshMs)) out.refreshMs = Number(injDraft.refreshMs);
     if (list(injDraft.presets).join('|') !== (cur.presets || []).join('|')) out.presets = list(injDraft.presets);
@@ -62,13 +64,14 @@ export function useInjection({tab, jget, jpost, setErr, setMsg, flash}) {
       const s = r?.settings || {};
       setInjDraft({
         enabled: s.enabled === true,
+        delivery: s.delivery || 'snapshot',
         order: s.order ?? 10150,
         refreshMs: s.refreshMs ?? 60000,
         presets: (s.presets || []).join(', '),
         cwdContains: (s.cwdContains || []).join(', '),
         parts: Array.isArray(s.parts) ? [...s.parts] : [],
       });
-      flash(s.enabled ? '自注入已打开（下一轮就生效）' : '自注入已关闭（下一轮就交回桥接）');
+      flash(s.enabled ? '自注入已打开（下一轮就生效）' : '自注入已关闭，桥接设置保持不变');
     } catch (e) {
       setErr(String(e?.message ?? e));
     } finally { setInjBusy(false); }
@@ -109,9 +112,9 @@ export function useInjection({tab, jget, jpost, setErr, setMsg, flash}) {
       h('div', { style: S.card },
         h('h3', { style: S.h3 }, on ? '自注入：开着' : '自注入：关着'),
         h('div', { style: S.p },
-          on
-            ? '插件自己把下面选中的几块拼到 system prompt 末尾。来一条新消息刷新一次，同一轮里不重算；压缩压不掉它。'
-            : '注入归桥接：它每轮自己取 /api/dfy-memory/prompt-block。打开之后改由插件自己拼，桥接那边可以关掉对应的注入。'),
+          cur.delivery === 'turn'
+            ? '按回合注入已绑定会话，内容会保留在聊天历史中。启用且匹配时由插件接管记忆，桥接继续提供角色卡。'
+            : '系统快照仅用于已绑定的聊天会话。若桥接也在注入记忆，请先关闭其记忆注入以免重复。角色卡不受影响。'),
         h('div', { style: S.kv },
           h('div', { style: S.kt }, '当前'),
           h('div', null, on ? '开' : '关', h('span', { style: S.meta }, '（来源：' + srcLabel + '）')),
@@ -121,9 +124,10 @@ export function useInjection({tab, jget, jpost, setErr, setMsg, flash}) {
         h('div', { style: { ...S.actions, marginTop: 12 } },
           h('button', {
             style: on ? S.btn : S.btnPrimary,
-            disabled: injBusy,
+            disabled: injBusy || injDirty(),
+            title: injDirty() ? '请先保存或还原高级参数' : undefined,
             onClick: () => saveInject({ enabled: !on }),
-          }, on ? '关掉（交回桥接）' : '打开自注入'),
+          }, on ? '关闭自注入' : '打开自注入'),
           h('button', { style: S.btn, disabled: injBusy, onClick: loadInject }, '重新读取'),
           h('span', { style: S.meta }, '改完下一轮生效，不用重启')),
         h('div', { style: { ...S.meta, marginTop: 6 } }, inj?.file || '')),
@@ -137,30 +141,36 @@ export function useInjection({tab, jget, jpost, setErr, setMsg, flash}) {
           h('h3', { style: { ...S.h3, margin: 0 } }, '高级参数'),
           h('span', { style: S.meta }, injAdv ? '收起 ▲' : '展开 ▼')),
         injAdv ? h('div', { style: { marginTop: 12 } },
+          injRow('注入方式',
+            h('select', {style:S.input, value:injDraft?.delivery || 'snapshot', disabled:injBusy,
+              onChange:ev => { const delivery = ev.target.value; setInjDraft(d => ({...d, delivery})); }},
+              h('option', {value:'snapshot'}, '系统快照（原方式）'),
+              h('option', {value:'turn'}, '按回合注入（插件接管）')),
+            '按回合模式使用「记忆参数」中的周期。定期全量优先提供到期承诺和心情，日记和时间感用于每轮精简。选齐五项才同步近况。'),
           injRow('注入哪些内容',
             partsBox(),
-            '只影响自注入；关掉的块不会出现在 system prompt 里。'),
+            '只影响以后的自注入，已写入的历史不会清除。'),
           injRow('插在哪里（order）',
             h('input', {
               type: 'number', style: numberInput, min: 0, max: 20000, step: 10,
               value: injDraft?.order ?? '', disabled: injBusy,
               onChange: (ev) => setInjDraft((d) => ({ ...d, order: ev.target.value === '' ? '' : Number(ev.target.value) })),
             }),
-            '默认 10150，排在 DSH 自带那几段后面（尾巴变，缓存损失最小）。'),
+            '仅系统快照使用，默认 10150，重新加载会话后生效。'),
           injRow('兜底刷新（毫秒）',
             h('input', {
               type: 'number', style: numberInput, min: 5000, max: 3600000, step: 5000,
               value: injDraft?.refreshMs ?? '', disabled: injBusy,
               onChange: (ev) => setInjDraft((d) => ({ ...d, refreshMs: ev.target.value === '' ? '' : Number(ev.target.value) })),
             }),
-            '平时按「来新消息」刷新；这只是长时间没人说话时的兜底。'),
+            '仅系统快照使用。按回合模式在新回合开始时计算。'),
           injRow('只对这些 preset 生效',
             h('input', {
               style: S.input, spellCheck: false, placeholder: 'qq-chat, qq-chat-v2（留空 = 所有会话）',
               value: injDraft?.presets ?? '', disabled: injBusy,
               onChange: (ev) => setInjDraft((d) => ({ ...d, presets: ev.target.value })),
             }),
-            '逗号分隔。留空 = 所有会话（桌面端也会带她的记忆）。'),
+            '逗号分隔。预设和工作目录都留空时，仅按绑定判断。'),
           injRow('或按工作目录匹配',
             h('input', {
               style: S.input, spellCheck: false, placeholder: 'qq-bridge（留空 = 不按目录筛）',

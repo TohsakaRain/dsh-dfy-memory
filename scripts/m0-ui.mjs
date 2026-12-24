@@ -103,8 +103,8 @@ export async function measure({browser,origin,cfg}){
       }
       await time('inject',()=>btn('注入').click(),()=>btn('打开自注入'));
       for(let i=0;i<10;i++){
-        await time('enable',()=>btn('打开自注入').click(),()=>btn('关掉（交回桥接）')&&!btn('关掉（交回桥接）').disabled);
-        await time('disable',()=>btn('关掉（交回桥接）').click(),()=>btn('打开自注入')&&!btn('打开自注入').disabled);
+        await time('enable',()=>btn('打开自注入').click(),()=>btn('关闭自注入')&&!btn('关闭自注入').disabled);
+        await time('disable',()=>btn('关闭自注入').click(),()=>btn('打开自注入')&&!btn('打开自注入').disabled);
       }
       return {samples,long:window.long};
     });

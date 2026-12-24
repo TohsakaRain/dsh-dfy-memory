@@ -14,6 +14,8 @@ const {createBinding}=await import('../lib/session-binding.js');
 const {handleApi}=await import('../lib/webapi.mjs');
 const {composeSelfInject}=await import('../lib/inject-parts.js');
 const {createSnapshotProvider}=await import('../lib/inject-self.js');
+const {buildInjectionPlan,recentContext}=await import('../lib/injection-plan.js');
+const {selectDelivery}=await import('../lib/turn-injection.js');
 const {default:bridge}=await import(pathToFileURL(path.resolve(process.env.TEST_QQ_BRIDGE||'../qq-bridge','bridge-plugins/memory-injection/plugin.mjs')));
 const smoke=process.argv.includes('--smoke');
 const soak=process.argv.find(x=>x.startsWith('--soak='))?.split('=')[1];
@@ -119,7 +121,10 @@ async function run(scale){
     cases.maintain=()=>f.memory.maintain(Date.now());
     const events=Array.from({length:47*scale},(_,i)=>({ts:Date.now()-60000*i,role:i%2?'user':'assistant',text:'虚构车站'+i}));
     cases.roll=()=>f.window.roll(events);
-    let previous='';
+    const nativePlan=()=>({...buildInjectionPlan({facade:f,paths,who:'',now:Date.now(),partsParam:'all',
+      native:true,values:{injectMode:'cadence',injectEveryNWakes:4}}),selfContext:recentContext(f,'all',false)});
+    cases.turnPlan=nativePlan;
+    let previous='', receipt;
     for(const [i,label] of ['first','period','plain','plain','change','retry','context','reset'].entries()){
       if(scale&&label==='change')f.memory.update('m0',{text:'改名后的虚构车站'});
       if(scale&&label==='context')commit(claim('more'),{action:'progress',id,kind:'fragment',body:'薄雾巷站',nextStep:'再想一个',selfSummary:'我又写了一个站名'});
@@ -129,12 +134,15 @@ async function run(scale){
       const text=hooks.inject({memory,wakeNumber:label==='retry'?i:i+1})||'';
       if(label!=='change')ack?.();
       const ms=round(performance.now()-start);
+      const delivery=selectDelivery(nativePlan(),label==='retry'?i:i+1,label==='reset'?undefined:receipt);
+      assert.ok(delivery.text===text,'Bridge and turn differ at '+label);
+      if(label!=='change' && delivery.text)receipt=delivery.receipt;
       provider.markDirty();
       const before=provider.peek().computes,local=provider.text();
       for(let j=0;j<5;j++)assert.equal(provider.text(),local);
       let prefix=0;
       while(prefix<local.length&&previous[prefix]===local[prefix])prefix++;
-      set.sequence.push({label,bridgeChars:text.length,ms,localChars:local.length,prefix,computes:provider.peek().computes-before});
+      set.sequence.push({label,bridgeChars:text.length,turnChars:delivery.text.length,ms,localChars:local.length,prefix,computes:provider.peek().computes-before});
       previous=local;
     }
     if(scale){

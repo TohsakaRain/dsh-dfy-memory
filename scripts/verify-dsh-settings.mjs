@@ -160,6 +160,12 @@ try{
     await button('fixture-log-0').waitFor();
     await search.fill('no-such-trace');
     await page.getByText('暂无匹配记录').waitFor();
+    const legacy=fs.readFileSync(cfg.bridgeConfig,'utf8');
+    await button('记忆参数').click();
+    await button('导入当前桥接参数').click();
+    await page.getByText('正在使用插件保存的记忆参数。').waitFor();
+    assert.equal(fs.readFileSync(cfg.bridgeConfig,'utf8'),legacy);
+    assert.ok(fs.existsSync(path.join(cfg.dataRoot,'state','memory-settings.json')));
     let now=Date.now()-3*86400000;
     const life=plugin.createMemoryFacade(plugin.resolvePaths(cfg),{binding:createBinding(cfg),clock:()=>now}).autonomy;
     const {intentionId}=life.chat({action:'spark',title:'试着画一张路线图',interest:'虚构交通'});

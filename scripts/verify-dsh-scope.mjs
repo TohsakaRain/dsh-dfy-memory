@@ -12,7 +12,7 @@ for (const key of Object.keys(process.env)) if (/^DFY_/i.test(key)) delete proce
 const modules=process.env.TEST_DSH_MODULES||path.join(os.homedir(),'.dsh','extracted-asar','dsh','node_modules');
 const requireDSH=createRequire(path.resolve(modules,'package.json'));
 const {Context}=requireDSH('@deepseek-ai/cordis');
-const {AgentRegistry}=requireDSH('@deepseek-ai/dsh-agent');
+const {AgentRegistry,agentEvents}=requireDSH('@deepseek-ai/dsh-agent');
 const {SystemPrompt}=requireDSH('@deepseek-ai/dsh-system-prompt');
 const {ToolRuntime}=requireDSH('@deepseek-ai/dsh-tools');
 const {createScope}=requireDSH('@deepseek-ai/dsh-scope');
@@ -139,7 +139,7 @@ try {
   const result=await call(a,'dfy_intention',spark);
   assert.equal(result.isError,false);
   assert.equal(JSON.parse(result.value.message).created,true);
-  const save=agent=>call(agent,'dfy_memory_save',{text:'虚构灯塔测试'});
+  const save=agent=>call(agent,'dfy_memory_save',{text:'虚构灯塔测试',tier:'core'});
   assert.equal((await save(office)).isError,true);
   assert.equal((await save(reflect)).isError,true);
   assert.equal((await save(a)).isError,false);
@@ -148,10 +148,55 @@ try {
   assert.equal(mood.isError,false,JSON.stringify(mood));
   assert.match(mood.value.message,/好奇/);
   assert.ok(fs.existsSync(path.join(cfg.dataRoot,'memory','memory.json')));
+  // Use the same scoped waterfall as AgentLoop, without connecting a model.
+  const setDelivery=async delivery=>{
+    const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/dfy-memory/self-inject',{
+      method:'POST',headers:{'content-type':'application/json','x-dfy-settings':process.env.DFY_SETTINGS_TOKEN},
+      body:JSON.stringify({delivery})});
+    assert.equal((await r.json()).settings.delivery,delivery);
+  };
+  const proposal=(agent,turn,step=1)=>{
+    const messages=[{role:'user',content:[{type:'text',text:'fixture'}]}];
+    return agentEvents(agent.ctx,agent).waterfall('agent/pre-step',{turn,step,messages,
+      signal:new AbortController().signal},async()=>({kind:'enter',messages}));
+  };
+  const bridgePlan=async()=>{
+    const {grant,revision,chatSessionId}=JSON.parse(fs.readFileSync(cfg.bindingFile,'utf8'));
+    const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/dfy-memory/prompt-block?parts=all&plan=1',{
+      headers:{'x-dfy-session':chatSessionId,'x-dfy-revision':String(revision),'x-dfy-grant':grant}});
+    assert.equal(r.status,200);
+    return r.json();
+  };
+  await setDelivery('turn');
+  const suppressed=await bridgePlan();
+  assert.equal(suppressed.full+suppressed.small+suppressed.priority+suppressed.selfContext,'');
+  assert.ok(suppressed.snapshot);
+  assert.ok(!(await ctx.systemPrompt.assemble({scope:a})).sections.some(s=>s.name==='dfy:memory' && s.text));
+  assert.equal((await proposal(office,1)).messages.length,1);
+  assert.equal((await proposal(reflect,1)).messages.length,1);
+  const first=(await proposal(a,3)).messages[0];
+  assert.equal(first.source?.kind,'dfy-memory');
+  assert.match(first.content[0].text,/虚构灯塔测试/);
+  assert.equal((await proposal(a,3,2)).messages.length,1);
+  ctx.emit('session/event',a.session,{type:'user/message',data:first});
+  assert.doesNotMatch((await proposal(a,4)).messages[0].content[0].text,/虚构灯塔测试/);
+  await setDelivery('snapshot');
+  assert.match((await bridgePlan()).full,/虚构灯塔测试/);
+  await verify(a,49);
+  await setDelivery('turn');
   await bind('chat-B');
+  assert.equal((await proposal(a,5)).messages.length,1);
+  const cold=await bridgePlan();
+  assert.match(cold.full,/虚构灯塔测试/);
   await verify(a,0);
   assert.equal((await save(a)).isError,true);
   const b=await start('chat-B');
+  const claimed=[{role:'user',content:[{type:'text',text:'card\n\n'+cold.full+'\n\nhello'}]}];
+  const entered=await agentEvents(b.ctx,b).waterfall('agent/pre-step',
+    {turn:1,step:1,messages:claimed,signal:new AbortController().signal},async()=>({kind:'enter',messages:claimed}));
+  assert.equal(entered.messages.length,1);
+  assert.equal((await bridgePlan()).full,'');
+  await setDelivery('snapshot');
   await verify(b,49);
   await verify(office,0);
   await bind(null);

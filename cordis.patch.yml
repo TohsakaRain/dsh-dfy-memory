@@ -25,7 +25,10 @@
         # stateDir:  'D:/my/dsh-data/state'
         # worksDir:  'D:/my/dsh-data/works'
         enabled: true
+        # 默认在 DSH 当前 profile 的 .dfy-memory 下保存绑定。已有共享绑定请保留原路径。
         # bindingFile: 'D:/my/profile/binding.json'
+        # bridgeConfig: false   # 纯插件运行，禁用桥接配置自动发现
+        # ownerId: 'writer'     # 默认好感度对象，沿用旧数据时使用原来的对象标识
         # personaId: default
         # readOnlyTools: true
         # emotionMode: multi
@@ -34,11 +37,12 @@
         #   maxBytes: 4194304
         #   backups: 4
 
-        # 自注入（默认关）：开了之后插件自己把记忆块挂进 system prompt 末尾。
+        # 自注入默认关闭。snapshot 为系统快照，turn 按 DSH 回合写入历史。
         # 不填这一段 = 关闭，注入归宿主（宿主自己取 GET /api/dfy-memory/prompt-block）。
         # selfInject:
         #   enabled: true
-        #   order: 10150                 # 排在 first-party 段之后
+        #   delivery: snapshot           # 可选 turn，见 docs/m4-injection.md
+        #   order: 10150                 # 只影响系统快照
         #   refreshMs: 60000             # 兜底刷新间隔（平时按「来新消息」刷新）
         #   presets: ['qq-chat', 'qq-chat-v2']   # 只给这些会话注入；空 = 全部会话
         #   cwdContains: ['qq-bridge']   # 或者按会话工作目录匹配；空 = 不按目录筛

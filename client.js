@@ -457,7 +457,7 @@ var settings = (() => {
       h(
         "div",
         { style: S.p },
-        "两边读写同一批文件，不复制、不分叉。桥接负责注入和发消息，这里负责数据和工具。改数据目录时两边要一起改 —— 页面会替你做，但桥接得重启才读新值。"
+        "插件可以独立绑定会话、管理记忆参数和自注入。QQ 消息和桥接角色卡仍由桥接负责。若同时使用桥接，搬迁数据后请核对目录并重启桥接。"
       )
     ),
     h(
@@ -866,13 +866,16 @@ var settings = (() => {
     const [tune, setTune] = React.useState(null);
     const [tuneDraft, setTuneDraft] = React.useState({});
     const [tuneBusy, setTuneBusy] = React.useState(false);
+    const [loadFailed, setLoadFailed] = React.useState(false);
     const loadTuning = React.useCallback(async () => {
       setErr("");
+      setLoadFailed(false);
       try {
         const t = await jget("/tuning");
         setTune(t);
         setTuneDraft(t?.values || {});
       } catch (e) {
+        setLoadFailed(true);
         setErr(String(e?.message ?? e));
       }
     }, []);
@@ -889,9 +892,9 @@ var settings = (() => {
       return out;
     };
     const tuningDirty = () => Object.keys(tuningPatch()).length > 0;
-    const saveTuning = async () => {
+    const saveTuning = async (importLegacy = false) => {
       const patch = tuningPatch();
-      if (!Object.keys(patch).length) {
+      if (!importLegacy && !Object.keys(patch).length) {
         flash("没有改动");
         return;
       }
@@ -899,7 +902,7 @@ var settings = (() => {
       setErr("");
       setMsg("");
       try {
-        const r = await jpost("/tuning", { patch });
+        const r = await jpost("/tuning", importLegacy ? { importLegacy: true } : { patch });
         setTune((t) => ({ ...t || {}, ...r, values: r.values, fromFile: r.fromFile }));
         setTuneDraft(r.values || {});
         const tail = r.syncExport?.ok ? `｜memory.md 已同步（${r.syncExport.entries} 条）` : r.syncExport?.error ? `｜memory.md 没同步上：${r.syncExport.error}` : "";
@@ -913,7 +916,7 @@ var settings = (() => {
     const renderTuning = () => {
       const spec = tune?.spec || [];
       const dflt = tune?.defaults || {};
-      if (!tune) return h("div", { style: S.meta }, "读取中…");
+      if (!tune) return loadFailed ? h("button", { style: S.btn, onClick: loadTuning }, "重新读取参数") : h("div", { style: S.meta }, "读取中…");
       return h(
         "div",
         null,
@@ -924,9 +927,15 @@ var settings = (() => {
           h(
             "div",
             { style: S.p },
-            "存在桥接的 config.json 里 —— 真正拼注入的是桥接，参数放它那儿两边才一致。注入和淡忘都是现读现用，改完不用重启。"
+            tune.source === "bridge" ? "正在沿用桥接参数。导入或首次保存后由插件独立管理，不再跟随桥接配置变化。" : tune.source === "plugin" ? "正在使用插件保存的记忆参数。" : "正在使用默认参数，首次保存后写入插件状态目录。"
           ),
-          tune.found === false ? h("div", { style: S.warn }, "⚠️ 找不到桥接的 config.json，只能看不能改。") : h("div", { style: S.code }, tune.file || "—")
+          h("div", { style: S.meta }, "周期适用于桥接唤醒和插件按回合注入。系统快照不使用周期。可在「注入 → 高级参数」选择方式。"),
+          h("div", { style: S.code }, tune.file || "—"),
+          tune.source === "bridge" && h("button", {
+            style: S.btn,
+            disabled: tuneBusy || tuningDirty(),
+            onClick: () => saveTuning(true)
+          }, "导入当前桥接参数")
         ),
         spec.map((g) => h(
           "div",
@@ -978,7 +987,7 @@ var settings = (() => {
           h("button", {
             style: tuningDirty() ? S.btnPrimary : S.btn,
             disabled: tuneBusy || tune.found === false || !tuningDirty(),
-            onClick: saveTuning
+            onClick: () => saveTuning()
           }, tuneBusy ? "保存中…" : "保存"),
           h("button", {
             style: S.btn,
@@ -1074,7 +1083,7 @@ var settings = (() => {
       try {
         const r = await jpost("/paths", { dataRoot: next });
         const lines = [`已改成 ${r?.dataRoot || next}`, ...r?.notes || []];
-        if (r?.bridge && r.bridge.ok === false) lines.push(`桥接那份没改：${r.bridge.reason}`);
+        if (r?.bridge && !r.bridge.skipped && r.bridge.ok === false) lines.push(`桥接那份没改：${r.bridge.reason}`);
         setMsg(lines.join("\n"));
         setProbe(null);
         const okNow = await waitForRoot(r?.dataRoot || next);
@@ -1214,7 +1223,7 @@ var settings = (() => {
             "默认位置 ",
             h("span", { style: S.code }, info?.defaultDataRoot || "…"),
             h("br"),
-            "保存后自动搬数据过去、自动刷新生效；桥接要重启。"
+            "保存后自动搬迁并刷新。使用桥接时还需要重启桥接。"
           ),
           candProbe ? h(
             "div",
@@ -1302,6 +1311,7 @@ var settings = (() => {
         const s = r?.settings || {};
         setInjDraft({
           enabled: s.enabled === true,
+          delivery: s.delivery || "snapshot",
           order: s.order ?? 10150,
           refreshMs: s.refreshMs ?? 6e4,
           presets: (s.presets || []).join(", "),
@@ -1321,6 +1331,7 @@ var settings = (() => {
       const out = {};
       const list = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
       if (injDraft.enabled === true !== (cur.enabled === true)) out.enabled = injDraft.enabled === true;
+      if (injDraft.delivery !== (cur.delivery || "snapshot")) out.delivery = injDraft.delivery;
       if (Number(injDraft.order) !== Number(cur.order)) out.order = Number(injDraft.order);
       if (Number(injDraft.refreshMs) !== Number(cur.refreshMs)) out.refreshMs = Number(injDraft.refreshMs);
       if (list(injDraft.presets).join("|") !== (cur.presets || []).join("|")) out.presets = list(injDraft.presets);
@@ -1345,13 +1356,14 @@ var settings = (() => {
         const s = r?.settings || {};
         setInjDraft({
           enabled: s.enabled === true,
+          delivery: s.delivery || "snapshot",
           order: s.order ?? 10150,
           refreshMs: s.refreshMs ?? 6e4,
           presets: (s.presets || []).join(", "),
           cwdContains: (s.cwdContains || []).join(", "),
           parts: Array.isArray(s.parts) ? [...s.parts] : []
         });
-        flash(s.enabled ? "自注入已打开（下一轮就生效）" : "自注入已关闭（下一轮就交回桥接）");
+        flash(s.enabled ? "自注入已打开（下一轮就生效）" : "自注入已关闭，桥接设置保持不变");
       } catch (e) {
         setErr(String(e?.message ?? e));
       } finally {
@@ -1406,7 +1418,7 @@ var settings = (() => {
           h(
             "div",
             { style: S.p },
-            on ? "插件自己把下面选中的几块拼到 system prompt 末尾。来一条新消息刷新一次，同一轮里不重算；压缩压不掉它。" : "注入归桥接：它每轮自己取 /api/dfy-memory/prompt-block。打开之后改由插件自己拼，桥接那边可以关掉对应的注入。"
+            cur.delivery === "turn" ? "按回合注入已绑定会话，内容会保留在聊天历史中。启用且匹配时由插件接管记忆，桥接继续提供角色卡。" : "系统快照仅用于已绑定的聊天会话。若桥接也在注入记忆，请先关闭其记忆注入以免重复。角色卡不受影响。"
           ),
           h(
             "div",
@@ -1426,9 +1438,10 @@ var settings = (() => {
             { style: { ...S.actions, marginTop: 12 } },
             h("button", {
               style: on ? S.btn : S.btnPrimary,
-              disabled: injBusy,
+              disabled: injBusy || injDirty(),
+              title: injDirty() ? "请先保存或还原高级参数" : void 0,
               onClick: () => saveInject({ enabled: !on })
-            }, on ? "关掉（交回桥接）" : "打开自注入"),
+            }, on ? "关闭自注入" : "打开自注入"),
             h("button", { style: S.btn, disabled: injBusy, onClick: loadInject }, "重新读取"),
             h("span", { style: S.meta }, "改完下一轮生效，不用重启")
           ),
@@ -1451,9 +1464,27 @@ var settings = (() => {
             "div",
             { style: { marginTop: 12 } },
             injRow(
+              "注入方式",
+              h(
+                "select",
+                {
+                  style: S.input,
+                  value: injDraft?.delivery || "snapshot",
+                  disabled: injBusy,
+                  onChange: (ev) => {
+                    const delivery = ev.target.value;
+                    setInjDraft((d) => ({ ...d, delivery }));
+                  }
+                },
+                h("option", { value: "snapshot" }, "系统快照（原方式）"),
+                h("option", { value: "turn" }, "按回合注入（插件接管）")
+              ),
+              "按回合模式使用「记忆参数」中的周期。定期全量优先提供到期承诺和心情，日记和时间感用于每轮精简。选齐五项才同步近况。"
+            ),
+            injRow(
               "注入哪些内容",
               partsBox(),
-              "只影响自注入；关掉的块不会出现在 system prompt 里。"
+              "只影响以后的自注入，已写入的历史不会清除。"
             ),
             injRow(
               "插在哪里（order）",
@@ -1467,7 +1498,7 @@ var settings = (() => {
                 disabled: injBusy,
                 onChange: (ev) => setInjDraft((d) => ({ ...d, order: ev.target.value === "" ? "" : Number(ev.target.value) }))
               }),
-              "默认 10150，排在 DSH 自带那几段后面（尾巴变，缓存损失最小）。"
+              "仅系统快照使用，默认 10150，重新加载会话后生效。"
             ),
             injRow(
               "兜底刷新（毫秒）",
@@ -1481,7 +1512,7 @@ var settings = (() => {
                 disabled: injBusy,
                 onChange: (ev) => setInjDraft((d) => ({ ...d, refreshMs: ev.target.value === "" ? "" : Number(ev.target.value) }))
               }),
-              "平时按「来新消息」刷新；这只是长时间没人说话时的兜底。"
+              "仅系统快照使用。按回合模式在新回合开始时计算。"
             ),
             injRow(
               "只对这些 preset 生效",
@@ -1493,7 +1524,7 @@ var settings = (() => {
                 disabled: injBusy,
                 onChange: (ev) => setInjDraft((d) => ({ ...d, presets: ev.target.value }))
               }),
-              "逗号分隔。留空 = 所有会话（桌面端也会带她的记忆）。"
+              "逗号分隔。预设和工作目录都留空时，仅按绑定判断。"
             ),
             injRow(
               "或按工作目录匹配",

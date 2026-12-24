@@ -74,7 +74,7 @@ export function useDirectory({jget, jpost, busy, setBusy, setErr, setMsg, flash}
     try {
       const r = await jpost('/paths', { dataRoot: next });
       const lines = [`已改成 ${r?.dataRoot || next}`, ...(r?.notes || [])];
-      if (r?.bridge && r.bridge.ok === false) lines.push(`桥接那份没改：${r.bridge.reason}`);
+      if (r?.bridge && !r.bridge.skipped && r.bridge.ok === false) lines.push(`桥接那份没改：${r.bridge.reason}`);
       setMsg(lines.join('\n'));
       setProbe(null);
       const okNow = await waitForRoot(r?.dataRoot || next);
@@ -183,7 +183,7 @@ export function useDirectory({jget, jpost, busy, setBusy, setErr, setMsg, flash}
 
         h('div', { style: { ...S.meta, marginTop: 6 } },
           '默认位置 ', h('span', { style: S.code }, info?.defaultDataRoot || '…'),
-          h('br'), '保存后自动搬数据过去、自动刷新生效；桥接要重启。'),
+          h('br'), '保存后自动搬迁并刷新。使用桥接时还需要重启桥接。'),
 
         candProbe ? h('div', { style: S.box },
           h('div', { style: S.label }, '这次要改成'),

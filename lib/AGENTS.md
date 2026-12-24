@@ -4,9 +4,11 @@
 
 ## 代码定位
 
-- index.js 的 apply 负责 DSH 生命周期，resolvePaths 解析数据目录，createMemoryFacade 汇总业务能力，registerTools 注册工具。
-- webapi.mjs 处理 HTTP 路由及授权。session-binding.js 管理会话身份、版本与权限撤销。toolkit.mjs 提供工具注册适配。
-- inject-self.js 接入 DSH 系统提示词，inject-parts.js 负责提示块组合。修改一条路径时核对另一条路径的实际覆盖范围。
+- index.js 保留 DSH 生命周期与公开导出。data-paths.js 解析目录，memory-facade.js 汇总业务能力。
+- plugin-settings.js 管理 profile 绑定路径和本地调参。修改前阅读 [独立模式与旧参数迁移](../docs/m3-settings.md)，保留显式绑定及仅导入白名单参数的约束。
+- register-tools.js 控制工具顺序、只读过滤和执行守卫。具体工具在 tools-*.js，toolkit.mjs 提供宿主适配。
+- webapi.mjs 集中完成 HTTP 授权和分发。web-*.mjs 分别处理业务请求、响应和存储。session-binding.js 管理会话身份、版本与权限撤销。
+- inject-self.js 挂载系统快照与按回合注入，inject-parts.js 组合提示块。injection-plan.js 生成共用计划，turn-injection.js 处理回合、去重和确认。修改前核对 [M4](../docs/m4-injection.md) 与 Bridge 路径。
 - memory-store.js 管理记忆读写，window.js 管理上下文窗口。autonomy.js、autonomy-store.js 和 self-review.js 涉及独处状态、持久化与反思。
 - 后端结构调整保持公开导出、工具名与参数、接口响应、存储格式和前端产物稳定。涉及行为变化时单独补充验证。
 
@@ -19,6 +21,8 @@
 - 测试显式传入临时数据根目录、绑定文件和桥接配置。注意 DFY_ 环境变量可能覆盖配置，参考现有测试的隔离方式。
 
 ## 验证
+
+- 入口导出、工具定义和路由回归运行 `node --test test/backend-contract.test.mjs`。工具契约有意变更时先核对差异，再更新测试基线。模块布局与配套脚本限制见 [M2 记录](../docs/m2-backend.md)。
 
 - 绑定和接口可先跑 `node --test test/session-binding.test.mjs test/session-http.test.mjs`，再跑 `npm test`。
 - 按变更范围选用 test/autonomy.test.mjs、test/injection-priority.test.mjs、test/runtime-log.test.mjs 和情绪兼容测试。

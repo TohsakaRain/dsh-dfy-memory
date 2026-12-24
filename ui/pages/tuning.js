@@ -5,15 +5,16 @@ export function useTuning({tab, jget, jpost, setErr, setMsg, flash}) {
   const [tune, setTune] = React.useState(null);
   const [tuneDraft, setTuneDraft] = React.useState({});
   const [tuneBusy, setTuneBusy] = React.useState(false);
+  const [loadFailed,setLoadFailed]=React.useState(false);
 
   const loadTuning = React.useCallback(async () => {
-    setErr('');
+    setErr('');setLoadFailed(false);
     try {
       const t = await jget('/tuning');
       setTune(t);
       setTuneDraft(t?.values || {});
     } catch (e) {
-      setErr(String(e?.message ?? e));
+      setLoadFailed(true);setErr(String(e?.message ?? e));
     }
   }, []);
 
@@ -32,12 +33,12 @@ export function useTuning({tab, jget, jpost, setErr, setMsg, flash}) {
 
   const tuningDirty = () => Object.keys(tuningPatch()).length > 0;
 
-  const saveTuning = async () => {
+  const saveTuning = async (importLegacy=false) => {
     const patch = tuningPatch();
-    if (!Object.keys(patch).length) { flash('没有改动'); return; }
+    if (!importLegacy && !Object.keys(patch).length) { flash('没有改动'); return; }
     setTuneBusy(true); setErr(''); setMsg('');
     try {
-      const r = await jpost('/tuning', { patch });
+      const r = await jpost('/tuning', importLegacy ? {importLegacy:true} : {patch});
       setTune((t) => ({ ...(t || {}), ...r, values: r.values, fromFile: r.fromFile }));
       setTuneDraft(r.values || {});
       // memory.md 的头里印着"当前节奏"，后端保存后会顺手重写它；这里如实报出来
@@ -53,16 +54,19 @@ export function useTuning({tab, jget, jpost, setErr, setMsg, flash}) {
   const renderTuning = () => {
     const spec = tune?.spec || [];
     const dflt = tune?.defaults || {};
-    if (!tune) return h('div', { style: S.meta }, '读取中…');
+    if (!tune) return loadFailed ? h('button',{style:S.btn,onClick:loadTuning},'重新读取参数')
+      : h('div', {style:S.meta}, '读取中…');
     return h('div', null,
       h('div', { style: S.card },
         h('div', { style: S.h3 }, '这些参数存在哪'),
         h('div', { style: S.p },
-          '存在桥接的 config.json 里 —— 真正拼注入的是桥接，参数放它那儿两边才一致。'
-          + '注入和淡忘都是现读现用，改完不用重启。'),
-        tune.found === false
-          ? h('div', { style: S.warn }, '⚠️ 找不到桥接的 config.json，只能看不能改。')
-          : h('div', { style: S.code }, tune.file || '—')),
+          tune.source==='bridge'
+            ? '正在沿用桥接参数。导入或首次保存后由插件独立管理，不再跟随桥接配置变化。'
+            : tune.source==='plugin' ? '正在使用插件保存的记忆参数。' : '正在使用默认参数，首次保存后写入插件状态目录。'),
+        h('div', { style:S.meta }, '周期适用于桥接唤醒和插件按回合注入。系统快照不使用周期。可在「注入 → 高级参数」选择方式。'),
+        h('div', { style: S.code }, tune.file || '—'),
+        tune.source==='bridge' && h('button',{style:S.btn,disabled:tuneBusy||tuningDirty(),
+          onClick:()=>saveTuning(true)},'导入当前桥接参数')),
 
       spec.map((g) => h('div', { key: g.group, style: S.card },
         h('div', { style: { ...S.h3, marginBottom: 10 } }, g.group),
@@ -103,7 +107,7 @@ export function useTuning({tab, jget, jpost, setErr, setMsg, flash}) {
         h('button', {
           style: tuningDirty() ? S.btnPrimary : S.btn,
           disabled: tuneBusy || tune.found === false || !tuningDirty(),
-          onClick: saveTuning,
+          onClick: () => saveTuning(),
         }, tuneBusy ? '保存中…' : '保存'),
         h('button', {
           style: S.btn, disabled: tuneBusy || tune.found === false,
