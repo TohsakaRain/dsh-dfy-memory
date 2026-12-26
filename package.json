@@ -1,6 +1,6 @@
 {
   "name": "dsh-dfy-memory",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "DSH 插件，按会话提供长期记忆、情绪、兴趣、独处记录和设置页",
   "type": "module",
   "main": "index.js",
@@ -82,8 +82,11 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
+    "lucide": "0.468.0",
     "playwright-core": "1.57.0",
+    "postcss": "8.5.35",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "tailwindcss": "3.4.17"
   }
 }

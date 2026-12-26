@@ -1,4 +1,5 @@
 import { React, h } from '../react.js';
+import { icon } from '../components/icon.js';
 import { S } from '../styles/theme.js';
 
 export function Binding({initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection}) {
@@ -26,23 +27,25 @@ export function Binding({initial, jget, jpost, busy, setBusy, setErr, flash, inv
     } catch(e){setErr(String(e.message));}
     finally{setBusy(false);}
   }
-  return h('section',{style:{...S.card,marginTop:14},'aria-label':'会话绑定'},
-    h('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}},
-      h('h3',{style:{...S.h3,margin:0}},'会话绑定'),
-      h('span',{style:binding.error?S.err:active?S.ok:S.warn},
-        binding.error?'绑定配置异常':active?'● 已绑定':binding.bound?'目标待核实':'未绑定'),
+  return h('section',{className:'dfy-binding','aria-label':'会话绑定'},
+    h('div',{style:S.actions},
+      icon('Link2'),h('h3',{style:{...S.h3,margin:0}},'会话绑定'),
+      h('span',{className:'dfy-badge',style:binding.error?S.err:active?S.ok:S.meta},
+        binding.error?'绑定配置异常':active?'已绑定':binding.bound?'目标待核实':'未绑定'),
       h('button',{disabled:busy,style:{...S.btnTiny,marginLeft:'auto'},onClick:reloadBinding},'刷新会话')),
-    h('div',{style:{marginTop:14,fontSize:17,fontWeight:600,overflowWrap:'anywhere'}},
-      active?.title || (binding.bound?'未找到当前会话':'选择使用记忆的 Agent 会话')),
-    binding.id?h('div',{style:{...S.code,marginTop:5,userSelect:'text'}},'会话 ID  '+binding.id):null,
-    h('p',{style:S.meta},binding.bound?'仅此会话可使用记忆工具和自动注入。同名会话及其他办公会话不会共享记忆。':'当前没有会话可以使用记忆工具。'),
-    h('p',{style:linked?S.ok:S.meta},'QQ 桥接映射 · '+(linked?'对应当前会话':binding.bridgeId?'对应其他会话':'未确认')),
+    h('div',{className:'dfy-target'},
+      h('div',null,
+        h('strong',null,active?.title || (binding.bound?'未找到当前会话':'选择使用记忆的 Agent 会话')),
+        binding.id?h('div',{style:{...S.code,userSelect:'text'}},'会话 ID  '+binding.id):null,
+        h('div',{style:S.meta},binding.bound?'仅此会话可使用记忆工具和自动注入。同名会话及其他办公会话不会共享记忆。':'当前没有会话可以使用记忆工具。')),
     !binding.available?h('p',{style:S.warn},'暂时无法读取 DSH 会话列表，请稍后刷新。'):null,
     h('div',{style:S.actions},
       h('button',{style:S.btnPrimary,disabled:busy||!!binding.error||!binding.available,onClick:()=>{
         setChoosing(!choosing);setSessionId('');setQuery('');setRemoving(false);
-      }},choosing?'取消选择':'选择会话'),
+      }},!choosing && icon('Plus',14),choosing?'取消选择':'选择会话'),
       binding.bound?h('button',{style:S.btn,disabled:busy,onClick:()=>{setRemoving(!removing);setChoosing(false);}},removing?'取消解绑':'解除绑定'):null),
+    ),
+    h('div',{className:'dfy-bridge',style:linked?S.ok:S.meta},'QQ 桥接映射 · '+(linked?'对应当前会话':binding.bridgeId?'对应其他会话':'未确认')),
     removing?h('div',{style:S.box},
       h('p',{style:S.warn},'解除后立即撤销记忆权限，保留记忆文件和聊天历史。'),
       h('button',{style:S.btn,disabled:busy,onClick:()=>bind(null)},'确认解绑')):null,

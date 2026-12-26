@@ -1,10 +1,12 @@
 import { h } from '../../react.js';
-import { S } from '../../styles/theme.js';
+import { S, selectInput } from '../../styles/theme.js';
 
 export function Contact({s, jpost, refresh, run, busy}) {
   return s?.contactMode && h('div',{style:S.card},
     h('h3',{style:S.h3},'主动联系'),
-    h('label',null,'私聊策略 ',h('select',{value:s.contactMode,disabled:busy||s.reason==='busy',
+    h('label',{style:{...S.actions,justifyContent:'space-between',fontSize:13,marginBottom:8}},
+      '私聊策略',
+      h('select',{style:selectInput,value:s.contactMode,disabled:busy||s.reason==='busy',
       onChange:e=>{
         const mode=e.target.value;
         run(async()=>{

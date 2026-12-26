@@ -53,7 +53,7 @@ export function Activity({jget,jpost}) {
       h(Schedule,props)),
     s && h('div',{role:'group','aria-label':'独处内容',style:{
       display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:3,
-      borderRadius:9,padding:3,background:'rgba(127,127,127,.07)',marginBottom:sectionGap}},
+      borderRadius:8,padding:3,background:'#f4f4f5',marginBottom:sectionGap}},
       ...views.map(label=>h('button',{key:label,type:'button','aria-pressed':view===label,
         onClick:()=>setView(label),style:{...S.tab,...(view===label?S.tabOn:{}),
           minWidth:0,whiteSpace:'normal',padding:'7px 2px',fontSize:12}},label))),

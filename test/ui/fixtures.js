@@ -10,19 +10,22 @@ export function mockPanel(){
     guidance:true,growth:true,reflection:false,sharing:false,
     reviews:[],traits:[],contactMode:'off',shares:[],interests:['车站'],intentions:[],history:[{startedAt:1700000000000,outcome:'aborted',
       reasonCode:'unavailable',technical:true,detail:'model-server'}],
-    preview:{text:'继续完善车站设定。'},recent:[{id:'note',title:'站台',createdAt:1700000000000}]};
+    preview:{text:'继续完善车站设定。'},recent:[{id:'note',title:'站台',createdAt:1700000000000},
+      {id:'long-note',title:'在末班车驶离之后重新整理车站路牌和候车室里的失物招领记录',createdAt:1699000000000},
+      ...Array.from({length:18},(_,i)=>({id:`note-${i}`,title:`候车室随笔 ${i+1}`,createdAt:1698000000000-i*86400000}))]};
   const rows=Array.from({length:21},(_,i)=>({ts:1700000000000-i,event:'tool',result:i?'ok':'error',component:'memory',traceId:'preview-'+i}));
   const data={
     binding,paths,tuning,'self-inject':injection,'autonomy/status':activity,
-    state:{memory:{total:47,core:14,important:33},mood:{tone:'轻松',effective:7,hours:2},promises:{total:2},
+    state:{memory:{total:47,core:14,important:33},mood:{tone:'轻松',effective:7,hours:2},promises:{total:2},diary:{todaySections:3,lastDate:'2026-12-26'},works:{total:12,drafts:3,versions:6,projects:2},mail:{total:8,unread:2},
       snapshot:{multi:true,energy:.6,maxBody:1200,feelings:[{type:'curiosity',name:'好奇',weight:.4,cause:'虚构的车站'}]}},
     logs:{memory:'ok',bridge:'empty',rows},
   };
   const response=(value,status=200)=>Response.json({ok:status===200,...value},{status});
   return async(input,options={})=>{
-    const url=new URL(input,location.href);
+    const base=location.protocol==='file:'?'https://preview.invalid':location.origin;
+    const url=new URL(input,base);
     const prefix='/api/dfy-memory/panel/';
-    if(url.origin!==location.origin||!url.pathname.startsWith(prefix))throw Error('Preview only');
+    if(url.origin!==base||!url.pathname.startsWith(prefix))throw Error('Preview only');
     const key=url.pathname.slice(prefix.length);
     if(options.method==='POST'){
       const body=JSON.parse(options.body);

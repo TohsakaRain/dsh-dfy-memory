@@ -6,7 +6,7 @@ export const About = ({info, openDir}) => h('div', null,
     h('h3', { style: S.h3 }, '这是什么'),
     h('div', { style: S.p },
       '大肥鱼的人格数据层：她不随会话消失的那部分状态。全部落成普通文件'
-      + '（json / md），人和程序都能直接读。目前 40 个 dfy_ 工具、v0.2。')),
+      + '（json / md），人和程序都能直接读。')),
 
   h('div', { style: S.card },
     h('h3', { style: S.h3 }, '记忆怎么淡'),

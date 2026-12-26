@@ -46,12 +46,13 @@ export function RuntimeLogs({jget}) {
       error && h('p',{style:S.err},error),
       rows.length>0 && pager(false)),
     data && !rows.length && h('p',{style:S.meta},'暂无匹配记录'),
-    ...rows.slice(start,start+pageSize).map((r,i)=>h('div',{key:start+i,style:S.card},
-      h('div',{style:S.h3},new Date(r.ts).toLocaleString('zh-CN')+' · '+(r.component==='memory'?'记忆插件':'桥接')+' · '+
-        (names[r.event]||r.event)+' · '+(results[r.result]||r.result)),
+    rows.length>0 && h('div',{className:'dfy-console'},
+    ...rows.slice(start,start+pageSize).map((r,i)=>h('article',{key:start+i},
+      h('div',null,h('time',null,new Date(r.ts).toLocaleString('zh-CN')),' · '+(r.component==='memory'?'记忆插件':'桥接')+' · '+
+        (names[r.event]||r.event)+' · ',h('span',{style:({error:S.err,denied:S.warn,ok:S.ok,started:{color:'#2563eb'}})[r.result]},results[r.result]||r.result)),
       h('div',{style:{...S.meta,fontFamily:MONO}},Object.entries(r).filter(([k])=>!['ts','component','event','result','traceId'].includes(k)).map(([k,v])=>k+'='+v).join('  ')),
       r.traceId && h('button',{style:{...S.btnTiny,maxWidth:'100%',overflowWrap:'anywhere'},onClick:()=>{
         setPage(1);setFailures(false);setFilter(filter===r.traceId?'':r.traceId);
-      }},r.traceId))),
+      }},r.traceId)))),
     pages>1 && pager(true));
 }

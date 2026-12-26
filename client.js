@@ -1,4 +1,20 @@
 // Generated from ui/ by npm run build:ui. Edit the sources, not this file.
+/* ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
 // DSH loads this script directly. The build inserts the panel inside each host factory.
 
 if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
@@ -39,74 +55,61 @@ var settings = (() => {
     renderPanel: () => renderPanel
   });
 
+  // <define:DFY_ICONS>
+  var define_DFY_ICONS_default = { Fish: [["path", { d: "M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z" }], ["path", { d: "M18 12v.5" }], ["path", { d: "M16 17.93a9.77 9.77 0 0 1 0-11.86" }], ["path", { d: "M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33" }], ["path", { d: "M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4" }], ["path", { d: "m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98" }]], Settings: [["path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }], ["circle", { cx: "12", cy: "12", r: "3" }]], RefreshCw: [["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }], ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }], ["path", { d: "M8 16H3v5" }]], Cpu: [["rect", { width: "16", height: "16", x: "4", y: "4", rx: "2" }], ["rect", { width: "6", height: "6", x: "9", y: "9", rx: "1" }], ["path", { d: "M15 2v2" }], ["path", { d: "M15 20v2" }], ["path", { d: "M2 15h2" }], ["path", { d: "M2 9h2" }], ["path", { d: "M20 15h2" }], ["path", { d: "M20 9h2" }], ["path", { d: "M9 2v2" }], ["path", { d: "M9 20v2" }]], Link2: [["path", { d: "M9 17H7A5 5 0 0 1 7 7h2" }], ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2" }], ["line", { x1: "8", x2: "16", y1: "12", y2: "12" }]], Plus: [["path", { d: "M5 12h14" }], ["path", { d: "M12 5v14" }]], Activity: [["path", { d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" }]], Moon: [["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" }]], Folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]], SlidersHorizontal: [["line", { x1: "21", x2: "14", y1: "4", y2: "4" }], ["line", { x1: "10", x2: "3", y1: "4", y2: "4" }], ["line", { x1: "21", x2: "12", y1: "12", y2: "12" }], ["line", { x1: "8", x2: "3", y1: "12", y2: "12" }], ["line", { x1: "21", x2: "16", y1: "20", y2: "20" }], ["line", { x1: "12", x2: "3", y1: "20", y2: "20" }], ["line", { x1: "14", x2: "14", y1: "2", y2: "6" }], ["line", { x1: "8", x2: "8", y1: "10", y2: "14" }], ["line", { x1: "16", x2: "16", y1: "18", y2: "22" }]], LogIn: [["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }], ["polyline", { points: "10 17 15 12 10 7" }], ["line", { x1: "15", x2: "3", y1: "12", y2: "12" }]], Terminal: [["polyline", { points: "4 17 10 11 4 5" }], ["line", { x1: "12", x2: "20", y1: "19", y2: "19" }]], Info: [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 16v-4" }], ["path", { d: "M12 8h.01" }]], Database: [["ellipse", { cx: "12", cy: "5", rx: "9", ry: "3" }], ["path", { d: "M3 5V19A9 3 0 0 0 21 19V5" }], ["path", { d: "M3 12A9 3 0 0 0 21 12" }]], BookOpen: [["path", { d: "M12 7v14" }], ["path", { d: "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" }]], Inbox: [["polyline", { points: "22 12 16 12 14 15 10 15 8 12 2 12" }], ["path", { d: "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" }]], Files: [["path", { d: "M20 7h-3a2 2 0 0 1-2-2V2" }], ["path", { d: "M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z" }], ["path", { d: "M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" }]], ListChecks: [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]], ChevronRight: [["path", { d: "m9 18 6-6-6-6" }]], ChevronDown: [["path", { d: "m6 9 6 6 6-6" }]] };
+
   // ui/react.js
   var React = __require("react");
   var h = React.createElement;
 
+  // ui/components/icon.js
+  var icons = define_DFY_ICONS_default;
+  function icon(name, size = 16) {
+    return h(
+      "svg",
+      {
+        width: size,
+        height: size,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.5,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": true
+      },
+      ...icons[name].map(([tag, attrs], key) => h(tag, { ...attrs, key }))
+    );
+  }
+
   // ui/styles/theme.js
-  var MONO = "ui-monospace, Consolas, monospace";
+  var MONO = "ui-monospace, SFMono-Regular, Consolas, monospace";
   var sectionGap = 10;
+  var border = "1px solid #e4e4e7";
+  var btn = {
+    padding: "5px 11px",
+    borderRadius: 6,
+    cursor: "pointer",
+    border,
+    background: "var(--dfy-btn, #fff)",
+    color: "#3f3f46",
+    fontFamily: "inherit",
+    fontSize: 12,
+    lineHeight: "18px"
+  };
+  var note = { fontSize: 12, lineHeight: 1.6 };
   var S = {
-    card: {
-      border: "1px solid var(--dsw-border, rgba(127,127,127,.25))",
-      borderRadius: 10,
-      padding: "12px 14px",
-      marginBottom: sectionGap
-    },
-    label: { fontSize: 12, opacity: 0.65, marginBottom: 4 },
-    big: { fontSize: 17, fontWeight: 600 },
-    stats: { display: "grid", gap: sectionGap, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
+    card: { border, background: "#fff", borderRadius: 8, padding: "14px 16px", marginBottom: sectionGap },
+    label: { fontSize: 12, color: "#52525b", marginBottom: 4 },
+    big: { fontSize: 15, fontWeight: 600, color: "#09090b" },
+    stats: { display: "grid", gap: sectionGap, gridTemplateColumns: "repeat(2,minmax(0,1fr))" },
     actions: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" },
-    meta: { fontSize: 12, opacity: 0.7, lineHeight: 1.7 },
-    btn: {
-      padding: "6px 12px",
-      borderRadius: 7,
-      cursor: "pointer",
-      border: "1px solid var(--dsw-border, rgba(127,127,127,.35))",
-      background: "transparent",
-      color: "inherit",
-      font: "inherit"
-    },
-    btnPrimary: {
-      padding: "6px 12px",
-      borderRadius: 7,
-      cursor: "pointer",
-      border: "1px solid #3b82f6",
-      background: "rgba(59,130,246,.14)",
-      color: "inherit",
-      font: "inherit",
-      fontWeight: 600
-    },
-    btnTiny: {
-      padding: "2px 8px",
-      borderRadius: 6,
-      cursor: "pointer",
-      fontSize: 11,
-      border: "1px solid var(--dsw-border, rgba(127,127,127,.35))",
-      background: "transparent",
-      color: "inherit",
-      font: "inherit"
-    },
-    tab: {
-      flex: "1 0 auto",
-      minWidth: 64,
-      padding: "7px 5px",
-      borderRadius: 7,
-      cursor: "pointer",
-      fontFamily: "inherit",
-      fontSize: 13,
-      whiteSpace: "nowrap",
-      border: "1px solid transparent",
-      background: "transparent",
-      color: "inherit",
-      opacity: 0.75
-    },
-    tabOn: {
-      fontWeight: 600,
-      opacity: 1,
-      border: "1px solid var(--dsw-border, rgba(127,127,127,.35))",
-      background: "rgba(127,127,127,.12)"
-    },
+    meta: { ...note, color: "#52525b" },
+    btn,
+    btnPrimary: { ...btn, background: "var(--dfy-primary, #18181b)", color: "white", fontWeight: 500 },
+    btnTiny: { ...btn, padding: "2px 8px", fontSize: 11 },
+    tab: { ...btn, border: 0, background: "var(--dfy-btn, transparent)", color: "#52525b" },
+    tabOn: { background: "#fff", color: "#09090b", fontWeight: 600 },
     input: {
       flex: "1 1 240px",
       minWidth: 0,
@@ -115,35 +118,22 @@ var settings = (() => {
       height: 36,
       padding: "6px 10px",
       borderRadius: 7,
-      border: "1px solid var(--dsw-border, rgba(127,127,127,.35))",
-      background: "transparent",
-      color: "inherit",
+      border,
+      background: "#fff",
+      color: "#18181b",
       fontFamily: "inherit",
       fontSize: 13
     },
-    err: { color: "#dc2626", fontSize: 12, lineHeight: 1.6 },
-    ok: { color: "#16a34a", fontSize: 12, lineHeight: 1.6 },
-    warn: { color: "#d97706", fontSize: 12, lineHeight: 1.6 },
-    code: { fontFamily: MONO, fontSize: 11, opacity: 0.85, wordBreak: "break-all" },
-    box: {
-      marginTop: 10,
-      padding: "10px 12px",
-      borderRadius: 8,
-      border: "1px dashed var(--dsw-border, rgba(127,127,127,.35))"
-    },
-    dirItem: {
-      display: "inline-block",
-      padding: "3px 10px",
-      margin: "0 6px 6px 0",
-      borderRadius: 6,
-      cursor: "pointer",
-      fontSize: 12,
-      border: "1px solid var(--dsw-border, rgba(127,127,127,.3))"
-    },
-    kv: { display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", fontSize: 12, lineHeight: 1.9, alignItems: "center" },
-    kt: { opacity: 0.6 },
-    h3: { fontSize: 13, fontWeight: 600, margin: "0 0 6px", opacity: 0.85 },
-    p: { fontSize: 12.5, lineHeight: 1.8, margin: "0 0 10px", opacity: 0.85 }
+    err: { ...note, color: "#e11d48" },
+    ok: { ...note, color: "#059669" },
+    warn: { ...note, color: "#d97706" },
+    code: { fontFamily: MONO, fontSize: 11, wordBreak: "break-all" },
+    box: { marginTop: 10, padding: "10px 12px", borderRadius: 8, border, background: "#f8fafc" },
+    dirItem: { ...btn, display: "inline-block", padding: "3px 10px", margin: "0 6px 6px 0" },
+    kv: { display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "2px 12px", fontSize: 12, lineHeight: 1.9, alignItems: "center" },
+    kt: { color: "#52525b" },
+    h3: { fontSize: 14, fontWeight: 600, margin: "0 0 6px", color: "#09090b" },
+    p: { fontSize: 13, lineHeight: 1.7, margin: "0 0 10px" }
   };
   var numberInput = { ...S.input, flex: "0 1 150px", width: 150 };
   var selectInput = { ...S.input, flex: "0 1 210px", width: 210 };
@@ -179,21 +169,25 @@ var settings = (() => {
     const [state, setState] = React.useState(null);
     const [info, setInfo] = React.useState(null);
     const [draft, setDraft] = React.useState("");
+    const [connection, setConnection] = React.useState("loading");
     const load = React.useCallback(async () => {
+      setConnection("loading");
       setErr("");
       try {
         const [s, pi] = await Promise.all([jget("/state"), jget("/paths")]);
+        setConnection("ready");
         setState(s);
         setInfo(pi);
         setDraft((prev) => prev || pi?.dataRoot || "");
       } catch (e) {
+        setConnection("error");
         setErr(String(e?.message ?? e));
       }
     }, [jget, setErr]);
     React.useEffect(() => {
       load();
     }, [load]);
-    return { state, setState, info, setInfo, draft, setDraft, load };
+    return { connection, state, setState, info, setInfo, draft, setDraft, load };
   }
 
   // ui/components/notices.js
@@ -248,41 +242,46 @@ var settings = (() => {
     }
     return h(
       "section",
-      { style: { ...S.card, marginTop: 14 }, "aria-label": "会话绑定" },
+      { className: "dfy-binding", "aria-label": "会话绑定" },
       h(
         "div",
-        { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } },
+        { style: S.actions },
+        icon("Link2"),
         h("h3", { style: { ...S.h3, margin: 0 } }, "会话绑定"),
         h(
           "span",
-          { style: binding.error ? S.err : active ? S.ok : S.warn },
-          binding.error ? "绑定配置异常" : active ? "● 已绑定" : binding.bound ? "目标待核实" : "未绑定"
+          { className: "dfy-badge", style: binding.error ? S.err : active ? S.ok : S.meta },
+          binding.error ? "绑定配置异常" : active ? "已绑定" : binding.bound ? "目标待核实" : "未绑定"
         ),
         h("button", { disabled: busy, style: { ...S.btnTiny, marginLeft: "auto" }, onClick: reloadBinding }, "刷新会话")
       ),
       h(
         "div",
-        { style: { marginTop: 14, fontSize: 17, fontWeight: 600, overflowWrap: "anywhere" } },
-        active?.title || (binding.bound ? "未找到当前会话" : "选择使用记忆的 Agent 会话")
+        { className: "dfy-target" },
+        h(
+          "div",
+          null,
+          h("strong", null, active?.title || (binding.bound ? "未找到当前会话" : "选择使用记忆的 Agent 会话")),
+          binding.id ? h("div", { style: { ...S.code, userSelect: "text" } }, "会话 ID  " + binding.id) : null,
+          h("div", { style: S.meta }, binding.bound ? "仅此会话可使用记忆工具和自动注入。同名会话及其他办公会话不会共享记忆。" : "当前没有会话可以使用记忆工具。")
+        ),
+        !binding.available ? h("p", { style: S.warn }, "暂时无法读取 DSH 会话列表，请稍后刷新。") : null,
+        h(
+          "div",
+          { style: S.actions },
+          h("button", { style: S.btnPrimary, disabled: busy || !!binding.error || !binding.available, onClick: () => {
+            setChoosing(!choosing);
+            setSessionId("");
+            setQuery("");
+            setRemoving(false);
+          } }, !choosing && icon("Plus", 14), choosing ? "取消选择" : "选择会话"),
+          binding.bound ? h("button", { style: S.btn, disabled: busy, onClick: () => {
+            setRemoving(!removing);
+            setChoosing(false);
+          } }, removing ? "取消解绑" : "解除绑定") : null
+        )
       ),
-      binding.id ? h("div", { style: { ...S.code, marginTop: 5, userSelect: "text" } }, "会话 ID  " + binding.id) : null,
-      h("p", { style: S.meta }, binding.bound ? "仅此会话可使用记忆工具和自动注入。同名会话及其他办公会话不会共享记忆。" : "当前没有会话可以使用记忆工具。"),
-      h("p", { style: linked ? S.ok : S.meta }, "QQ 桥接映射 · " + (linked ? "对应当前会话" : binding.bridgeId ? "对应其他会话" : "未确认")),
-      !binding.available ? h("p", { style: S.warn }, "暂时无法读取 DSH 会话列表，请稍后刷新。") : null,
-      h(
-        "div",
-        { style: S.actions },
-        h("button", { style: S.btnPrimary, disabled: busy || !!binding.error || !binding.available, onClick: () => {
-          setChoosing(!choosing);
-          setSessionId("");
-          setQuery("");
-          setRemoving(false);
-        } }, choosing ? "取消选择" : "选择会话"),
-        binding.bound ? h("button", { style: S.btn, disabled: busy, onClick: () => {
-          setRemoving(!removing);
-          setChoosing(false);
-        } }, removing ? "取消解绑" : "解除绑定") : null
-      ),
+      h("div", { className: "dfy-bridge", style: linked ? S.ok : S.meta }, "QQ 桥接映射 · " + (linked ? "对应当前会话" : binding.bridgeId ? "对应其他会话" : "未确认")),
       removing ? h(
         "div",
         { style: S.box },
@@ -330,14 +329,15 @@ var settings = (() => {
   // ui/components/stat.js
   var Stat = (props) => h(
     "div",
-    { style: { ...S.card, marginBottom: 0, gridColumn: props.wide ? "1 / -1" : "auto" } },
-    h("div", { style: S.label }, props.label),
-    h("div", { style: S.big }, props.value === void 0 || props.value === null || props.value === "" ? "—" : String(props.value)),
-    props.hint ? h("div", { style: S.meta }, props.hint) : null
+    { className: "dfy-stat", style: { ...S.card, marginBottom: 0, gridColumn: props.wide ? "1 / -1" : "auto" } },
+    h("div", { style: S.label }, icon(props.symbol, 15), props.label),
+    h("div", { className: "dfy-number" }, props.value === void 0 || props.value === null || props.value === "" ? "—" : String(props.value)),
+    props.hint ? h("div", { style: S.meta }, props.hint) : null,
+    props.children
   );
 
   // ui/pages/status.js
-  function Status({ state, busy, load }) {
+  function Status({ state }) {
     const mem = state?.memory || {};
     const mood = state?.mood;
     const diary = state?.diary || {};
@@ -346,7 +346,7 @@ var settings = (() => {
     const mail = state?.mail;
     const snap = state?.snapshot?.multi ? state.snapshot : null;
     const feelings = snap?.feelings || [];
-    const chip = { fontSize: 12, padding: "3px 8px", borderRadius: 7, background: "rgba(127,127,127,.1)" };
+    const meters = snap ? [["精力", snap.energy], ...feelings.map((f) => [f.name, f.weight])] : [];
     return h(
       "div",
       { style: { overflowWrap: "anywhere" } },
@@ -354,27 +354,35 @@ var settings = (() => {
         "section",
         { style: { ...S.card, display: "grid", gap: sectionGap } },
         h(
-          "div",
-          { style: { ...S.actions, justifyContent: "space-between" } },
-          h("h3", { style: { ...S.h3, margin: 0 } }, snap ? "此刻的感受与精力" : "现在的心情"),
-          h("button", { style: { ...S.btn, fontSize: 13 }, disabled: busy, onClick: load }, busy ? "刷新中…" : "刷新")
+          "h3",
+          { className: "dfy-heading", style: { ...S.h3, margin: 0 } },
+          icon("Activity"),
+          snap ? "此刻的感受与精力" : "现在的心情"
         ),
         h(
           "div",
-          null,
-          h("div", { style: { ...S.big, lineHeight: 1.5 } }, mood ? mood.faded ? "已经散了" : mood.tone : "没什么特别"),
-          mood && h("div", { style: S.meta }, [mood.hours + " 小时前", mood.cause].filter(Boolean).join(" · "))
-        ),
-        snap && h(
-          "div",
-          { style: S.actions },
-          h("span", { style: { ...chip, background: "rgba(59,130,246,.12)" } }, "精力 " + Math.round(snap.energy * 100) + "%"),
-          ...feelings.map((f) => h("span", { key: f.type, style: chip }, f.name + " " + Math.round(f.weight * 100) + "%"))
+          { className: "dfy-mood" },
+          h(
+            "div",
+            null,
+            h("div", { style: S.big }, mood ? mood.faded ? "已经散了" : mood.tone : "没什么特别"),
+            mood && h("div", { style: S.meta }, [mood.hours + " 小时前", mood.cause].filter(Boolean).join(" · "))
+          ),
+          h("div", null, ...meters.map(([name, value], i) => {
+            const percent = Math.round(value * 100) + "%";
+            return h(
+              "div",
+              { key: i, className: "dfy-meter" },
+              name,
+              h("div", { className: "dfy-bar" }, h("span", { style: { width: percent } })),
+              h("code", null, percent)
+            );
+          }))
         ),
         (snap || mood && !mood.faded) && h(
           "details",
           { style: { fontSize: 12, lineHeight: 1.8 } },
-          h("summary", { style: { cursor: "pointer", opacity: 0.75 } }, "查看状态详情"),
+          h("summary", { style: { cursor: "pointer", color: "#52525b" } }, "查看状态详情"),
           mood && !mood.faded && h("div", null, "心情强度 " + mood.effective),
           ...feelings.filter((f) => f.cause && f.cause !== mood?.cause).map((f) => h("div", { key: f.type }, f.name + " · " + f.cause)),
           snap && h("div", null, "表达提示 · " + (snap.hint?.replace(/^【此刻感受】/, "") || "现在没有明显的情绪起伏")),
@@ -385,18 +393,25 @@ var settings = (() => {
         "div",
         { style: S.stats },
         h(Stat, {
+          symbol: "Database",
           wide: true,
           label: "长期记忆",
           value: mem.total,
           hint: `核心 ${mem.core ?? 0} · 重要 ${mem.important ?? 0} · 普通 ${mem.normal ?? 0}${mem.fading ? ` · 快淡忘 ${mem.fading}` : ""}`
-        }),
-        h(Stat, { label: "承诺", value: prom.total, hint: prom.due ? `到点未提醒 ${prom.due}` : "没有到点的" }),
+        }, mem.total > 0 && h(
+          "div",
+          { className: "dfy-bar", "aria-hidden": true },
+          ...[mem.core, mem.important, mem.normal].map((count, i) => h("span", { key: i, style: { width: 100 * (count || 0) / mem.total + "%" } }))
+        )),
+        h(Stat, { symbol: "ListChecks", label: "承诺", value: prom.total, hint: prom.due ? `到点未提醒 ${prom.due}` : "没有到点的" }),
         h(Stat, {
+          symbol: "BookOpen",
           label: "今天日记",
           value: diary.todaySections ? `${diary.todaySections} 段` : "还没写",
           hint: diary.lastDate ? `最近一次 ${diary.lastDate}` : ""
         }),
         h(Stat, {
+          symbol: "Files",
           label: "作品库",
           value: works?.total,
           hint: works ? h(
@@ -408,6 +423,7 @@ var settings = (() => {
           ) : ""
         }),
         h(Stat, {
+          symbol: "Inbox",
           label: "信箱",
           value: mail?.total,
           hint: mail ? `未读 ${mail.unread}` : ""
@@ -427,7 +443,7 @@ var settings = (() => {
       h(
         "div",
         { style: S.p },
-        "大肥鱼的人格数据层：她不随会话消失的那部分状态。全部落成普通文件（json / md），人和程序都能直接读。目前 40 个 dfy_ 工具、v0.2。"
+        "大肥鱼的人格数据层：她不随会话消失的那部分状态。全部落成普通文件（json / md），人和程序都能直接读。"
       )
     ),
     h(
@@ -479,7 +495,7 @@ var settings = (() => {
 
   // ui/pages/logs.js
   function RuntimeLogs({ jget }) {
-    const pageSize = 10;
+    const pageSize2 = 10;
     const [page, setPage] = React.useState(1);
     const top = React.useRef(null);
     const [data, setData] = React.useState(null);
@@ -526,8 +542,8 @@ var settings = (() => {
     };
     const results = { ok: "正常", denied: "拒绝", skipped: "跳过", error: "失败", started: "开始" };
     const rows = (data?.rows || []).filter((r) => (!failures || ["error", "denied"].includes(r.result)) && JSON.stringify(r).toLowerCase().includes(filter.trim().toLowerCase()));
-    const pages = Math.ceil(rows.length / pageSize);
-    const start = (page - 1) * pageSize;
+    const pages = Math.ceil(rows.length / pageSize2);
+    const start = (page - 1) * pageSize2;
     const pager = (bottom) => h(
       "div",
       { style: { ...S.actions, marginTop: sectionGap } },
@@ -569,17 +585,21 @@ var settings = (() => {
         rows.length > 0 && pager(false)
       ),
       data && !rows.length && h("p", { style: S.meta }, "暂无匹配记录"),
-      ...rows.slice(start, start + pageSize).map((r, i) => h(
+      rows.length > 0 && h(
         "div",
-        { key: start + i, style: S.card },
-        h("div", { style: S.h3 }, new Date(r.ts).toLocaleString("zh-CN") + " · " + (r.component === "memory" ? "记忆插件" : "桥接") + " · " + (names[r.event] || r.event) + " · " + (results[r.result] || r.result)),
-        h("div", { style: { ...S.meta, fontFamily: MONO } }, Object.entries(r).filter(([k]) => !["ts", "component", "event", "result", "traceId"].includes(k)).map(([k, v]) => k + "=" + v).join("  ")),
-        r.traceId && h("button", { style: { ...S.btnTiny, maxWidth: "100%", overflowWrap: "anywhere" }, onClick: () => {
-          setPage(1);
-          setFailures(false);
-          setFilter(filter === r.traceId ? "" : r.traceId);
-        } }, r.traceId)
-      )),
+        { className: "dfy-console" },
+        ...rows.slice(start, start + pageSize2).map((r, i) => h(
+          "article",
+          { key: start + i },
+          h("div", null, h("time", null, new Date(r.ts).toLocaleString("zh-CN")), " · " + (r.component === "memory" ? "记忆插件" : "桥接") + " · " + (names[r.event] || r.event) + " · ", h("span", { style: { error: S.err, denied: S.warn, ok: S.ok, started: { color: "#2563eb" } }[r.result] }, results[r.result] || r.result)),
+          h("div", { style: { ...S.meta, fontFamily: MONO } }, Object.entries(r).filter(([k]) => !["ts", "component", "event", "result", "traceId"].includes(k)).map(([k, v]) => k + "=" + v).join("  ")),
+          r.traceId && h("button", { style: { ...S.btnTiny, maxWidth: "100%", overflowWrap: "anywhere" }, onClick: () => {
+            setPage(1);
+            setFailures(false);
+            setFilter(filter === r.traceId ? "" : r.traceId);
+          } }, r.traceId)
+        ))
+      ),
       pages > 1 && pager(true)
     );
   }
@@ -611,7 +631,7 @@ var settings = (() => {
       { style: S.card },
       h("h3", { style: S.h3 }, "成长与同步"),
       locked && h("p", { style: S.meta }, "本次独处结束后可调整。"),
-      ...available.map(([key, title, hint]) => h(
+      ...available.map(([key, title2, hint]) => h(
         "div",
         { key, style: {
           ...S.actions,
@@ -622,10 +642,10 @@ var settings = (() => {
         h(
           "div",
           { style: { flex: "1 1 175px", minWidth: 0 } },
-          h("strong", { style: { fontSize: 13 } }, title),
+          h("strong", { style: { fontSize: 13 } }, title2),
           h("div", { style: S.meta }, hint)
         ),
-        locked ? h("span", { style: S.meta }, s[key] ? "已开启" : "已关闭") : button((s[key] ? "关闭" : "开启") + title, async () => {
+        locked ? h("span", { style: S.meta }, s[key] ? "已开启" : "已关闭") : button((s[key] ? "关闭" : "开启") + title2, async () => {
           await jpost("/autonomy/" + key, { enabled: !s[key], revision: s.revision });
           await refresh();
         })
@@ -785,23 +805,29 @@ var settings = (() => {
       "div",
       { style: S.card },
       h("h3", { style: S.h3 }, "主动联系"),
-      h("label", null, "私聊策略 ", h(
-        "select",
-        {
-          value: s.contactMode,
-          disabled: busy || s.reason === "busy",
-          onChange: (e) => {
-            const mode = e.target.value;
-            run(async () => {
-              await jpost("/autonomy/contact", { mode, revision: s.revision });
-              await refresh();
-            });
-          }
-        },
-        h("option", { value: "off" }, "沿用原策略"),
-        h("option", { value: "natural" }, "自然联系"),
-        h("option", { value: "topics" }, "只聊具体话题")
-      )),
+      h(
+        "label",
+        { style: { ...S.actions, justifyContent: "space-between", fontSize: 13, marginBottom: 8 } },
+        "私聊策略",
+        h(
+          "select",
+          {
+            style: selectInput,
+            value: s.contactMode,
+            disabled: busy || s.reason === "busy",
+            onChange: (e) => {
+              const mode = e.target.value;
+              run(async () => {
+                await jpost("/autonomy/contact", { mode, revision: s.revision });
+                await refresh();
+              });
+            }
+          },
+          h("option", { value: "off" }, "沿用原策略"),
+          h("option", { value: "natural" }, "自然联系"),
+          h("option", { value: "topics" }, "只聊具体话题")
+        )
+      ),
       h("p", { style: S.p }, "有想分享的经历或待说的念头时，至少安静 30 分钟再考虑。自然联系还允许安静 4 小时后随意问候。"),
       h("p", { style: S.meta }, "新策略只在 9:00 至 22:00 之间考虑主动联系。精力不足、情绪紧绷或上次主动发言后 12 小时内没有回应时，先不打扰。正常回复和承诺提醒不受影响。"),
       s.reason === "busy" && h("p", { style: S.meta }, "本次独处结束后可切换。")
@@ -879,22 +905,75 @@ var settings = (() => {
   }
 
   // ui/pages/autonomy/journal.js
-  function Journal({ s, button, jpost, format, entry, setEntry }) {
-    return s && h(
+  var pageSize = 5;
+  var row = {
+    ...S.btn,
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "12px 0",
+    border: 0,
+    textAlign: "left"
+  };
+  var summary = { ...S.actions, flex: "1 1 auto", minWidth: 0, rowGap: 2 };
+  var title = { flex: "1 1 210px", minWidth: 0, fontSize: 13, fontWeight: 500, lineHeight: 1.6, overflowWrap: "anywhere" };
+  var date = { ...S.meta, flex: "0 0 136px", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
+  function Journal({ s, run, busy, jpost, format, entry, setEntry }) {
+    const [page, setPage] = React.useState(0);
+    if (!s) return null;
+    const pages = Math.ceil(s.recent.length / pageSize);
+    const current = Math.min(page, Math.max(0, pages - 1));
+    const offset = current * pageSize;
+    const move = (delta) => {
+      setEntry(null);
+      setPage(current + delta);
+    };
+    return h(
       "div",
-      { style: S.card },
-      h("h3", { style: S.h3 }, "私人手记"),
+      { style: s.recent.length ? { ...S.card, paddingBottom: 0 } : S.card },
+      h("h3", { style: { ...S.h3, marginBottom: 12 } }, "私人手记"),
       !s.recent.length && h("div", { style: S.meta }, "还没有手记。"),
-      ...s.recent.map((e) => h(
-        "div",
-        { key: e.id, style: { marginTop: 8 } },
-        button((entry?.id === e.id ? "收起 · " : "") + e.title + " · " + format(e.createdAt), async () => {
-          if (entry?.id === e.id) return setEntry(null);
-          const { entry: note } = await jpost("/autonomy/entry", { id: e.id });
-          setEntry({ ...note, id: e.id });
-        }),
-        entry?.id === e.id && h("div", { style: { ...S.box, ...S.p, marginTop: 8, whiteSpace: "pre-wrap" } }, entry.body)
-      ))
+      ...s.recent.slice(offset, offset + pageSize).map((e) => {
+        const open = entry?.id === e.id;
+        const time = format(e.createdAt);
+        const toggle = () => run(async () => {
+          if (open) return setEntry(null);
+          const { entry: note2 } = await jpost("/autonomy/entry", { id: e.id });
+          setEntry({ ...note2, id: e.id });
+        });
+        return h(
+          "div",
+          { key: e.id, style: { borderTop: S.card.border } },
+          h(
+            "button",
+            {
+              type: "button",
+              style: row,
+              disabled: busy,
+              onClick: toggle,
+              "aria-expanded": open,
+              "aria-label": (open ? "收起 · " : "") + e.title + " · " + time
+            },
+            h("span", { style: summary }, h("span", { style: title }, e.title), h("time", { style: date }, time)),
+            icon(open ? "ChevronDown" : "ChevronRight", 14)
+          ),
+          open && h("div", { style: { ...S.p, margin: 0, paddingBottom: 12, whiteSpace: "pre-wrap" } }, entry.body)
+        );
+      }),
+      pages > 1 && h(
+        "nav",
+        { "aria-label": "私人手记翻页", style: {
+          ...S.actions,
+          justifyContent: "space-between",
+          borderTop: S.card.border,
+          padding: "12px 0"
+        } },
+        h("button", { type: "button", style: S.btnTiny, disabled: busy || current === 0, onClick: () => move(-1) }, "上一页"),
+        h("span", { style: S.meta, "aria-live": "polite" }, "最近 " + s.recent.length + " 条 · " + (current + 1) + " / " + pages),
+        h("button", { type: "button", style: S.btnTiny, disabled: busy || current === pages - 1, onClick: () => move(1) }, "下一页")
+      )
     );
   }
 
@@ -945,7 +1024,7 @@ var settings = (() => {
     React.useEffect(() => {
       run(refresh);
     }, []);
-    const button = (title, work) => h("button", { style: S.btn, disabled: busy, onClick: () => run(work) }, title);
+    const button = (title2, work) => h("button", { style: S.btn, disabled: busy, onClick: () => run(work) }, title2);
     const props = { s, button, jpost, refresh, format, names, run, busy, entry, setEntry };
     return h(
       "div",
@@ -980,9 +1059,9 @@ var settings = (() => {
           display: "grid",
           gridTemplateColumns: "repeat(3,minmax(0,1fr))",
           gap: 3,
-          borderRadius: 9,
+          borderRadius: 8,
           padding: 3,
-          background: "rgba(127,127,127,.07)",
+          background: "#f4f4f5",
           marginBottom: sectionGap
         } },
         ...views.map((label) => h("button", {
@@ -1357,7 +1436,7 @@ var settings = (() => {
             "div",
             { style: { ...S.actions, marginTop: 12 } },
             h("input", {
-              style: S.input,
+              style: { ...S.input, fontFamily: "ui-monospace, Consolas, monospace" },
               value: draft,
               spellCheck: false,
               placeholder: info?.defaultDataRoot || "D:\\…",
@@ -1737,6 +1816,25 @@ var settings = (() => {
     ["logs", "运行日志"],
     ["about", "介绍"]
   ];
+  var symbols = ["Activity", "Moon", "Folder", "SlidersHorizontal", "LogIn", "Terminal", "Info"];
+  function Header({ connection, refresh, settings, busy }) {
+    const status = { ready: "已连接", loading: "读取中", error: "读取失败" };
+    return h(
+      "header",
+      null,
+      h("span", { className: "dfy-logo" }, icon("Fish")),
+      h("h2", null, "大肥鱼记忆"),
+      h("code", { className: "dfy-version" }, "v0.15.0"),
+      h(
+        "div",
+        { className: "dfy-service" },
+        h("span", { role: "status", title: "插件状态与目录接口", "data-state": connection }, status[connection]),
+        h("code", { title: "当前设置接口未返回模型名称" }, icon("Cpu", 14), "模型未提供")
+      ),
+      h("button", { type: "button", style: S.btn, title: "记忆参数", "aria-label": "打开记忆设置", onClick: settings }, icon("Settings")),
+      h("button", { type: "button", style: S.btn, title: "刷新状态与目录", "aria-label": "刷新", disabled: busy || connection === "loading", onClick: refresh }, icon("RefreshCw"))
+    );
+  }
   var api = settingsApi();
   function Panel() {
     const [initial, setInitial] = React.useState(null);
@@ -1754,7 +1852,238 @@ var settings = (() => {
     );
   }
   function renderPanel() {
-    return h(Panel);
+    return h("div", { className: "dfy-light" }, h("style", null, `/* Keep Tailwind utilities local to the host settings slot. */
+.dfy-light {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.25rem;
+  --tw-text-opacity: 1;
+  color: rgb(24 24 27 / var(--tw-text-opacity, 1));
+  font-family: Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric: tabular-nums;
+  color-scheme: light;
+  container-type: inline-size;
+  overflow-wrap: anywhere; }
+.dfy-light *, .dfy-light { box-sizing:border-box; }
+.dfy-light .dfy-shell {
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 720px;
+  border-radius: 0.75rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+  border:1px solid #e4e4e7; }
+.dfy-light svg {
+  flex-shrink: 0; }
+.dfy-light :is(code,time,input[type=number],.dfy-console,.dfy-number) {
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace !important;
+  font-variant-numeric:tabular-nums;
+}
+.dfy-light time, .dfy-light input::placeholder { color:#71717a; }
+.dfy-light input { accent-color:#18181b; }
+.dfy-light button { transition:background-color .12s,transform .12s; }
+.dfy-light button:enabled:hover { --dfy-btn:#fafafa; --dfy-primary:#27272a; }
+.dfy-light button:enabled:active { transform:scale(.98); }
+.dfy-light button:disabled { opacity:.5; cursor:default !important; }
+.dfy-light :focus-visible { outline:3px solid #e4e4e7; outline-offset:2px; }
+.dfy-light summary:hover { color:#09090b; }
+.dfy-light header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem; border-bottom:1px solid #e4e4e7; }
+.dfy-light header h2 {
+  margin: 0px;
+  font-size: 15px;
+  font-weight: 600;
+  --tw-text-opacity: 1;
+  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-logo {
+  display: grid;
+  height: 1.75rem;
+  width: 1.75rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(24 24 27 / var(--tw-bg-opacity, 1));
+  --tw-text-opacity: 1;
+  color: rgb(255 255 255 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-version,.dfy-light .dfy-badge {
+  border-radius: 0.375rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(244 244 245 / var(--tw-bg-opacity, 1));
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
+  font-size: 11px;
+  --tw-text-opacity: 1;
+  color: rgb(82 82 91 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-service {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 11px;
+  --tw-text-opacity: 1;
+  color: rgb(82 82 91 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-service > *,.dfy-light .dfy-binding button:not([aria-pressed]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem; }
+.dfy-light .dfy-service code {
+  margin-right: 0.25rem;
+  padding-left: 0.75rem; border-left:1px solid #e4e4e7; }
+.dfy-light [data-state]::before { content:''; height: 0.375rem; width: 0.375rem; border-radius: 9999px; --tw-bg-opacity: 1; background-color: rgb(37 99 235 / var(--tw-bg-opacity, 1)); }
+.dfy-light [data-state=ready]::before {
+  --tw-bg-opacity: 1;
+  background-color: rgb(5 150 105 / var(--tw-bg-opacity, 1)); }
+.dfy-light [data-state=error]::before {
+  --tw-bg-opacity: 1;
+  background-color: rgb(225 29 72 / var(--tw-bg-opacity, 1)); }
+.dfy-light header button {
+  display: grid;
+  height: 30px;
+  width: 30px;
+  place-items: center; padding:0 !important; }
+.dfy-light .dfy-binding {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+  padding-top: 1rem;
+  padding-bottom: 0.75rem; }
+.dfy-light .dfy-target {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem; }
+.dfy-light .dfy-target > :first-child { flex:1 1 250px; }
+.dfy-light .dfy-bridge {
+  margin-top: 0.25rem; }
+.dfy-light .dfy-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  border-bottom:1px solid #e4e4e7; }
+.dfy-light .dfy-tabs button {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  --tw-text-opacity: 1;
+  color: rgb(82 82 91 / var(--tw-text-opacity, 1));
+  background:transparent; border:0; font-family:inherit; }
+.dfy-light .dfy-tabs button:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(250 250 250 / var(--tw-bg-opacity, 1));
+  --tw-text-opacity: 1;
+  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-tabs button[aria-pressed=true] {
+  font-weight: 600;
+  --tw-text-opacity: 1;
+  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-tabs button[aria-pressed=true]::after {
+  content:'';
+  position: absolute;
+  left: 0.25rem;
+  right: 0.25rem;
+  bottom: -1px;
+  height: 0.125rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(24 24 27 / var(--tw-bg-opacity, 1));
+}
+.dfy-light .dfy-page {
+  border-bottom-right-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(250 250 250 / var(--tw-bg-opacity, 1));
+  padding: 1rem; }
+.dfy-light .dfy-page > :last-child { margin-bottom:0 !important; }
+.dfy-light .dfy-heading,.dfy-light .dfy-stat > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem; }
+.dfy-light .dfy-stat > .dfy-number {
+  margin-bottom: 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+  --tw-text-opacity: 1;
+  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-bar {
+  margin-top: 0.5rem;
+  display: flex;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  --tw-bg-opacity: 1;
+  background-color: rgb(244 244 245 / var(--tw-bg-opacity, 1)); }
+.dfy-light .dfy-bar span { background:#18181b; }
+.dfy-light .dfy-bar span:nth-child(2) { background:#71717a; }
+.dfy-light .dfy-bar span:nth-child(3) { background:#e4e4e7; }
+.dfy-light .dfy-mood {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.75rem; }
+.dfy-light .dfy-meter + .dfy-meter { margin-top:6px; }
+.dfy-light .dfy-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  --tw-text-opacity: 1;
+  color: rgb(82 82 91 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-meter .dfy-bar {
+  margin-top: 0px;
+  flex: 1 1 0%; }
+.dfy-light .dfy-console {
+  border-radius: 0.5rem;
+  --tw-bg-opacity: 1;
+  background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
+  font-size: 0.75rem;
+  line-height: 1rem; border:1px solid #e4e4e7; }
+.dfy-light .dfy-console article {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem; }
+.dfy-light .dfy-console article + article { border-top:1px solid #e4e4e7; }
+.dfy-light .dfy-console article:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1)); }
+.dfy-light .dfy-console button { font-family:inherit; }
+.dfy-light .dfy-console article > button { margin-top:4px; }
+@container (max-width:640px) {
+  .dfy-light .dfy-tabs svg { display:none; }
+  .dfy-light .dfy-tabs { padding:0 8px; }
+  .dfy-light .dfy-page,.dfy-light header,.dfy-light .dfy-binding { padding-inline:12px; }
+}
+@container (max-width:480px) {
+  .dfy-light .dfy-service { order:1; width:100%; }
+  .dfy-light .dfy-version { margin-right:auto; }
+  .dfy-light .dfy-tabs button { flex:1 0 25%; padding:9px 0; }
+  .dfy-light .dfy-mood { grid-template-columns:1fr; }
+  .dfy-light .dfy-stat { padding:10px !important; }
+}
+`), h("div", { className: "dfy-shell" }, h(Panel)));
   }
   function Settings({ jget, jpost, initial }) {
     const [tab, setTab] = React.useState("status");
@@ -1772,7 +2101,7 @@ var settings = (() => {
     const renderTuning = useTuning(shared);
     const { renderInject, invalidateInjection } = useInjection(shared);
     const pages = {
-      status: () => h(Status, { state, busy, load }),
+      status: () => h(Status, { state }),
       autonomy: () => h(Activity, { jget, jpost }),
       logs: () => h(RuntimeLogs, { jget }),
       dir: renderDir,
@@ -1781,21 +2110,21 @@ var settings = (() => {
       about: () => h(About, { info, openDir })
     };
     return h(
-      "div",
-      { style: { padding: "4px 2px 24px" } },
-      h("h2", { style: { margin: 0, fontSize: 18 } }, "大肥鱼记忆"),
+      React.Fragment,
+      null,
+      h(Header, { connection: overview.connection, refresh: load, settings: () => setTab("tuning"), busy }),
       h(Binding, { initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection }),
       h(
-        "div",
-        { style: { display: "flex", gap: 4, flexWrap: "wrap" } },
-        TABS.map(([k, label]) => h("button", {
+        "nav",
+        { className: "dfy-tabs", "aria-label": "记忆插件" },
+        TABS.map(([k, label], i) => h("button", {
           key: k,
-          style: tab === k ? { ...S.tab, ...S.tabOn } : S.tab,
+          type: "button",
+          "aria-pressed": tab === k,
           onClick: () => setTab(k)
-        }, label))
+        }, icon(symbols[i], 14), label))
       ),
-      ...notices(err, msg),
-      h("div", { style: { marginTop: sectionGap } }, pages[tab]())
+      h("div", { className: "dfy-page" }, ...notices(err, msg), pages[tab]())
     );
   }
   return __toCommonJS(panel_exports);

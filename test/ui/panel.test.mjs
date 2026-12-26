@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright-core';
 import {preview} from '../../scripts/preview-ui.mjs';
 
@@ -88,11 +89,43 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   assert.ok(await button('关闭独处建议').isVisible());
   assert.ok(await button('开启自我反思').isVisible());
   assert.ok(await button('暂停独处').isVisible());
+  const policy=page.getByRole('combobox',{name:'私聊策略'});
+  assert.deepEqual(await policy.evaluate(el=>{
+    const style=getComputedStyle(el);
+    return [style.height,style.borderRadius,style.fontSize,el.parentElement.scrollWidth<=el.parentElement.clientWidth];
+  }),['36px','7px','13px',true]);
+  await policy.selectOption('natural');
+  assert.ok(await policy.isDisabled());
+  await page.evaluate(()=>window.releaseSave());
+  await page.waitForFunction(()=>document.querySelector('select:enabled')?.value==='natural');
   await click('成长与手记');
   await see('私人手记');
   await see('模型服务端异常');
   await see('技术故障，本次未占用独处额度');
   await see('最早重试时间');
+  const notes=page.locator('button[aria-expanded]:has(time)');
+  for(const width of [1000,390]){
+    await page.setViewportSize({width,height:844});
+    const rows=await notes.evaluateAll(items=>items.map(item=>{
+      const time=item.querySelector('time').getBoundingClientRect();
+      const title=item.querySelector('span span').getBoundingClientRect();
+      return {width:item.offsetWidth,fits:item.scrollWidth<=item.clientWidth,
+        stacked:time.top>=title.bottom,right:time.right};
+    }));
+    assert.equal(rows.length,5);
+    assert.equal(rows[0].width,rows[1].width);
+    assert.ok(rows.every(r=>r.fits && r.stacked===(width===390)));
+    if(width===1000) assert.equal(rows[0].right,rows[1].right);
+  }
+  const pager=page.getByRole('navigation',{name:'私人手记翻页'});
+  const prev=pager.getByRole('button',{name:'上一页'});
+  const next=pager.getByRole('button',{name:'下一页'});
+  assert.ok(await prev.isDisabled());
+  for(let i=0;i<3;i++) await next.click();
+  await see('最近 20 条 · 4 / 4');
+  assert.ok(await next.isDisabled());
+  assert.equal(await notes.count(),5);
+  for(let i=0;i<3;i++) await prev.click();
   await page.getByRole('button',{name:/站台 ·/}).click();
   await page.evaluate(()=>window.releaseSave());
   await see('这是一篇虚构手记。');
@@ -101,10 +134,39 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   const calls=await page.evaluate(()=>window.calls);
   assert.deepEqual(calls.filter(([m])=>m==='POST'),[
     ['POST','tuning',{patch:{injectEveryNWakes:6}}],
+    ['POST','autonomy/contact',{mode:'natural',revision:1}],
     ['POST','autonomy/entry',{id:'note'}],
   ]);
   assert.deepEqual(calls.filter(([m])=>m==='GET').map(x=>x[1]),[
-    'binding','binding','state','paths','paths?probe=D%3A%5CDraft','self-inject','tuning','logs','autonomy/status'
+    'binding','binding','state','paths','paths?probe=D%3A%5CDraft','self-inject','tuning','logs','autonomy/status','autonomy/status'
   ]);
   assert.deepEqual(errors,[]);
+});
+
+test('离线浅色面板可刷新、切换设置和筛选日志',async t=>{
+  const browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const file='artifacts/ui/preview.html';
+  fs.mkdirSync('artifacts/ui',{recursive:true});
+  fs.writeFileSync(file,await preview(0,true));
+  await page.goto(pathToFileURL(file).href);
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await page.getByText('已连接',{exact:true}).waitFor();
+  await click('刷新');
+  await page.getByText('已连接',{exact:true}).waitFor();
+  await click('打开记忆设置');
+  await page.getByRole('spinbutton').first().waitFor();
+  for(const width of [1000,570,390]){
+    await page.setViewportSize({width,height:840});
+    for(const tab of await page.locator('.dfy-tabs button').all()){
+      await tab.click();
+      assert.equal(await tab.getAttribute('aria-pressed'),'true');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),await tab.innerText());
+    }
+  }
+  await click('运行日志');
+  await click('preview-0');
+  assert.equal(await page.locator('.dfy-console article').count(),1);
 });

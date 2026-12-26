@@ -1,5 +1,6 @@
 import { React, h } from './react.js';
-import { S, sectionGap } from './styles/theme.js';
+import { icon } from './components/icon.js';
+import { S } from './styles/theme.js';
 import { settingsApi } from './api/settings.js';
 import { useOverview } from './use-overview.js';
 import { notices } from './components/notices.js';
@@ -22,6 +23,21 @@ const TABS = [
   ['about', '介绍'],
 ];
 
+const symbols = ['Activity','Moon','Folder','SlidersHorizontal','LogIn','Terminal','Info'];
+
+function Header({connection, refresh, settings, busy}) {
+  const status = {ready:'已连接',loading:'读取中',error:'读取失败'};
+  return h('header',null,
+    h('span',{className:'dfy-logo'},icon('Fish')),
+    h('h2',null,'大肥鱼记忆'),
+    h('code',{className:'dfy-version'},'v'+DFY_VERSION),
+    h('div',{className:'dfy-service'},
+      h('span',{role:'status',title:'插件状态与目录接口','data-state':connection},status[connection]),
+      h('code',{title:'当前设置接口未返回模型名称'},icon('Cpu',14),'模型未提供')),
+    h('button',{type:'button',style:S.btn,title:'记忆参数','aria-label':'打开记忆设置',onClick:settings},icon('Settings')),
+    h('button',{type:'button',style:S.btn,title:'刷新状态与目录','aria-label':'刷新',disabled:busy||connection==='loading',onClick:refresh},icon('RefreshCw')));
+}
+
 const api=settingsApi();
 function Panel() {
   const [initial,setInitial]=React.useState(null);
@@ -33,7 +49,7 @@ function Panel() {
     error?h('div',{style:S.err},error,h('button',{style:S.btn,onClick:load},'重试')):'正在读取 DSH 会话…');
 }
 
-export function renderPanel() { return h(Panel); }
+export function renderPanel() { return h('div',{className:'dfy-light'},h('style',null,DFY_CSS),h('div',{className:'dfy-shell'},h(Panel))); }
 
 function Settings({jget,jpost,initial}) {
   const [tab, setTab] = React.useState('status');
@@ -51,7 +67,7 @@ function Settings({jget,jpost,initial}) {
   const {renderInject, invalidateInjection} = useInjection(shared);
 
   const pages = {
-    status: () => h(Status, {state, busy, load}),
+    status: () => h(Status, {state}),
     autonomy: () => h(Activity, {jget, jpost}),
     logs: () => h(RuntimeLogs, {jget}),
     dir: renderDir,
@@ -59,14 +75,13 @@ function Settings({jget,jpost,initial}) {
     inject: renderInject,
     about: () => h(About, {info, openDir}),
   };
-  return h('div', { style: { padding: '4px 2px 24px' } },
-    h('h2', { style: { margin: 0, fontSize: 18 } }, '大肥鱼记忆'),
+  return h(React.Fragment,null,
+    h(Header,{connection:overview.connection,refresh:load,settings:()=>setTab('tuning'),busy}),
     h(Binding, {initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection}),
-    h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
-      TABS.map(([k, label]) => h('button', {
-        key: k, style: tab === k ? { ...S.tab, ...S.tabOn } : S.tab, onClick: () => setTab(k),
-      }, label))),
-    ...notices(err, msg),
-    h('div', { style: { marginTop: sectionGap } }, pages[tab]())
+    h('nav',{className:'dfy-tabs','aria-label':'记忆插件'},
+      TABS.map(([k,label],i)=>h('button',{
+        key:k,type:'button','aria-pressed':tab===k,onClick:()=>setTab(k),
+      },icon(symbols[i],14),label))),
+    h('div',{className:'dfy-page'},...notices(err,msg),pages[tab]())
   );
 }
