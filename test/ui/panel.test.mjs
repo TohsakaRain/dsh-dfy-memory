@@ -59,6 +59,11 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   await click('注入');
   await page.getByText('高级参数',{exact:true}).click();
   const order=page.getByRole('spinbutton').first();
+  const buttonHeight=await button('重新读取').evaluate(el=>el.offsetHeight);
+  assert.equal(buttonHeight,30);
+  const fields=page.locator('.dfy-page select, .dfy-page input:not([type=checkbox])');
+  assert.deepEqual(await fields.evaluateAll(items=>items.map(el=>el.offsetHeight)),Array(5).fill(buttonHeight));
+  await page.locator('.dfy-page').screenshot({path:'artifacts/ui/injection-390.png'});
   await order.fill('10200');
   await click('记忆参数');
   await order.fill('6');
@@ -93,7 +98,7 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   assert.deepEqual(await policy.evaluate(el=>{
     const style=getComputedStyle(el);
     return [style.height,style.borderRadius,style.fontSize,el.parentElement.scrollWidth<=el.parentElement.clientWidth];
-  }),['36px','7px','13px',true]);
+  }),['30px','6px','12px',true]);
   await policy.selectOption('natural');
   assert.ok(await policy.isDisabled());
   await page.evaluate(()=>window.releaseSave());

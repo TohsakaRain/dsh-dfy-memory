@@ -115,14 +115,14 @@ var settings = (() => {
       minWidth: 0,
       maxWidth: "100%",
       boxSizing: "border-box",
-      height: 36,
-      padding: "6px 10px",
-      borderRadius: 7,
+      height: 30,
+      padding: "4px 8px",
+      borderRadius: 6,
       border,
       background: "#fff",
       color: "#18181b",
       fontFamily: "inherit",
-      fontSize: 13
+      fontSize: 12
     },
     err: { ...note, color: "#e11d48" },
     ok: { ...note, color: "#059669" },
