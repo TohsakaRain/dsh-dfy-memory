@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {apply} from '../index.js';
-import {createBinding} from '../lib/session-binding.js';
+import {createBinding,watchBoundAgent} from '../lib/session-binding.js';
 import {findSessions, extractEvents,lastCompactionAt} from '../lib/chatlog.js';
 
 function fixture(t){
@@ -99,4 +99,28 @@ test('bound read-only agent keeps the runtime reader set and cannot create inten
   assert.equal(names.length,17);
   for(const name of ['dfy_role_read','dfy_timeline','dfy_task_list']) assert.ok(names.includes(name));
   for(const name of ['dfy_role_write','dfy_intention','dfy_task_pause']) assert.ok(!names.includes(name));
+});
+
+test('reload and simultaneous agent announcement share one mount per binding generation',async()=>{
+  const agent={id:'fixture',ctx:{}};
+  let grant='first',announce,pending,release,count=0;
+  const ctx={
+    on(event,fn){assert.equal(event,'agent/created');announce=fn;},
+    inject(deps,fn){
+      assert.deepEqual(deps,['agents']);
+      pending=fn({agents:{get(id){assert.equal(id,agent.id);return agent;}}});
+    }
+  };
+  const gate=new Promise(resolve=>{release=resolve;});
+  watchBoundAgent(ctx,{read:()=>({chatSessionId:agent.id,grant})},async()=>{count++;await gate;});
+  const concurrent=announce({agent});
+  await announce({agent:{id:'office',ctx:{}}});
+  assert.equal(count,1);
+  release();
+  await Promise.all([pending,concurrent]);
+  await announce({agent});
+  assert.equal(count,1);
+  grant='second';
+  await announce({agent});
+  assert.equal(count,2);
 });

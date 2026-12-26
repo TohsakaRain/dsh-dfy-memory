@@ -5,7 +5,7 @@ import { SETTINGS_REL, resolveSelfInject, wireSelfInject } from './lib/inject-se
 import { composeSelfInject, SELF_INJECT_PARTS } from './lib/inject-parts.js';
 import { buildInjectionPlan, recentContext } from './lib/injection-plan.js';
 import { createRuntimeLog } from './lib/runtime-log.mjs';
-import { createBinding } from './lib/session-binding.js';
+import { createBinding, watchBoundAgent } from './lib/session-binding.js';
 import { createMaintenance } from './lib/maintenance.js';
 import { createSolitude } from './lib/solitude.js';
 import { handleApi, looksLikeBridgeConfig } from './lib/webapi.mjs';
@@ -111,7 +111,7 @@ export function apply(ctx, config = {}) {
     const stop=worker.start();
     return ()=>{stop();if(solitude===worker) solitude=undefined;};
   });
-  ctx.on?.('agent/created', async ({agent} = {}) => {
+  watchBoundAgent(ctx,binding,async ({agent} = {}) => {
     const allow = binding.authorize(agent);
     if(allow) solitude?.attached(agent);
     const local = agent?.ctx;
