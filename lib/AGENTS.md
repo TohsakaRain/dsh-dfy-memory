@@ -9,7 +9,9 @@
 - register-tools.js 控制工具顺序、只读过滤和执行守卫。具体工具在 tools-*.js，toolkit.mjs 提供宿主适配。
 - webapi.mjs 集中完成 HTTP 授权和分发。web-*.mjs 分别处理业务请求、响应和存储。session-binding.js 管理会话身份、版本与权限撤销。
 - inject-self.js 挂载系统快照与按回合注入，inject-parts.js 组合提示块。injection-plan.js 生成共用计划，turn-injection.js 处理回合、去重和确认。修改前核对 [M4](../docs/m4-injection.md) 与 Bridge 路径。
-- memory-store.js 管理记忆读写，window.js 管理上下文窗口。autonomy.js、autonomy-store.js 和 self-review.js 涉及独处状态、持久化与反思。
+- memory-store.js 管理记忆读写，window.js 管理上下文窗口。maintenance.js 负责本地调度，修改前核对 [M5 执行方与归档范围](../docs/m5-maintenance.md)。autonomy.js、autonomy-store.js 和 self-review.js 涉及独处状态、持久化与反思。
+- solitude.js 管理本地独处资格、中断和租期，reflection-request.js 使用未发布会话和独立模型流。见 [M6](../docs/m6-solitude.md)，测试只提供模拟流。
+- web-qq.mjs 处理 [M7 可选 QQ 接口](../docs/m7-qq-link.md)。变更时同时验证配套 Bridge 的加载器、授权和断连回退，覆盖 test/qq-link.test.mjs。
 - 后端结构调整保持公开导出、工具名与参数、接口响应、存储格式和前端产物稳定。涉及行为变化时单独补充验证。
 
 ## 关键边界

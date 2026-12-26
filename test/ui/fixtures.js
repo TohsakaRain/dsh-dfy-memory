@@ -5,8 +5,11 @@ export function mockPanel(){
   const tuning={found:true,file:'preview/config.json',defaults:{injectEveryNWakes:4},values:{injectEveryNWakes:4},
     spec:[{group:'记忆注入',fields:[{key:'injectEveryNWakes',type:'number',label:'注入间隔',min:2,max:20,step:1}]}]};
   const injection={source:'default',settings:{enabled:false,refreshMs:60000,order:10150,presets:[],cwdContains:[],parts:['memory']}};
-  const activity={revision:1,reason:'ready',count:1,entries:1,continuity:true,selfContext:'今天给虚构的车站起了名字。',
-    reviews:[],traits:[],contactMode:'off',shares:[],interests:['车站'],intentions:[],history:[],
+  const activity={revision:1,reason:'retry-wait',nextEligibleAt:1700000300000,count:1,entries:1,continuity:true,selfContext:'今天给虚构的车站起了名字。',
+    executor:{mode:'run',available:true,authorized:true,reason:'busy',detail:'qq-wait',lastCheckAt:1700000100000},
+    guidance:true,growth:true,reflection:false,sharing:false,
+    reviews:[],traits:[],contactMode:'off',shares:[],interests:['车站'],intentions:[],history:[{startedAt:1700000000000,outcome:'aborted',
+      reasonCode:'unavailable',technical:true,detail:'model-server'}],
     preview:{text:'继续完善车站设定。'},recent:[{id:'note',title:'站台',createdAt:1700000000000}]};
   const rows=Array.from({length:21},(_,i)=>({ts:1700000000000-i,event:'tool',result:i?'ok':'error',component:'memory',traceId:'preview-'+i}));
   const data={

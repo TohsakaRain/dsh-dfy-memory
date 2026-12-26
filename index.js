@@ -6,6 +6,8 @@ import { composeSelfInject, SELF_INJECT_PARTS } from './lib/inject-parts.js';
 import { buildInjectionPlan, recentContext } from './lib/injection-plan.js';
 import { createRuntimeLog } from './lib/runtime-log.mjs';
 import { createBinding } from './lib/session-binding.js';
+import { createMaintenance } from './lib/maintenance.js';
+import { createSolitude } from './lib/solitude.js';
 import { handleApi, looksLikeBridgeConfig } from './lib/webapi.mjs';
 import { TUNING_SPEC, TUNING_DEFAULTS, toCfg } from './lib/tuning.js';
 import { bindingOptions, createPluginSettings } from './lib/plugin-settings.js';
@@ -93,8 +95,25 @@ export function apply(ctx, config = {}) {
   ctx.effect?.(()=>()=>trace('stop'));
   let registered = [];
   ctx.effect?.(()=>binding.detachAll);
+  const maintenance=createMaintenance({stateDir:paths.stateDir, binding, tuning:settings.tuning,
+    facade, trace, readOnly:config.readOnlyTools===true, log:msg=>log('[dfy-memory] '+msg)});
+  ctx.effect?.(maintenance.start);
+  let solitude, storedHost;
+  ctx.inject?.(['workspaceRegistry','sessionPersistence','sessionController'],host=>{
+    storedHost=host;
+    return ()=>{if(storedHost===host) storedHost=undefined;};
+  });
+  ctx.inject?.(['agents','sessions','llm'],host=>{
+    const worker=createSolitude({host,binding,stored:()=>storedHost,autonomy:facade.autonomy,config:config.autonomy,
+      readOnly:config.readOnlyTools===true,trace});
+    solitude=worker;
+    host.on('session/event',worker.activity);
+    const stop=worker.start();
+    return ()=>{stop();if(solitude===worker) solitude=undefined;};
+  });
   ctx.on?.('agent/created', async ({agent} = {}) => {
     const allow = binding.authorize(agent);
+    if(allow) solitude?.attached(agent);
     const local = agent?.ctx;
     if (!allow || !local || local === ctx) return;
     const attach = scoped => {
@@ -193,6 +212,8 @@ export function apply(ctx, config = {}) {
         defaultDataRoot: DEFAULT_DATA_ROOT,
         owner: settings.owner,
         tuning: settings.tuning,
+        maintenance,
+        solitude:()=>solitude,
         spec: () => TUNING_SPEC,
         defaults: () => TUNING_DEFAULTS,
         saveTuning: settings.saveTuning,

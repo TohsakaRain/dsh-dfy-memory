@@ -78,10 +78,26 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   await click('下一页');
   await see('preview-10');
   await click('独处与兴趣');
+  await see('正在等待 QQ 消息');
+  await see('主会话可见内容');
+  assert.equal(await button('近况与兴趣').getAttribute('aria-pressed'),'true');
+  assert.equal(await button('关闭独处建议').count(),0);
+  await page.setViewportSize({width:390,height:844});
+  await click('独处设置');
+  await see('成长与同步');
+  assert.ok(await button('关闭独处建议').isVisible());
+  assert.ok(await button('开启自我反思').isVisible());
+  assert.ok(await button('暂停独处').isVisible());
+  await click('成长与手记');
   await see('私人手记');
+  await see('模型服务端异常');
+  await see('技术故障，本次未占用独处额度');
+  await see('最早重试时间');
   await page.getByRole('button',{name:/站台 ·/}).click();
   await page.evaluate(()=>window.releaseSave());
   await see('这是一篇虚构手记。');
+  await page.getByRole('button',{name:/收起 · 站台/}).click();
+  assert.equal(await page.getByText('这是一篇虚构手记。').count(),0);
   const calls=await page.evaluate(()=>window.calls);
   assert.deepEqual(calls.filter(([m])=>m==='POST'),[
     ['POST','tuning',{patch:{injectEveryNWakes:6}}],

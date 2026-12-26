@@ -50,6 +50,47 @@ try {
     await ctx.plugin(requireDSH('@deepseek-ai/dsh-tool-registry-native'),{});
   }
   await ctx.plugin(AgentRegistry);
+  // A real unpublished DSH session with a synthetic stream. No provider is registered.
+  await ctx.plugin(requireDSH('@deepseek-ai/dsh-session').SessionStore);
+  const {requestReflection}=await import('../lib/reflection-request.js');
+  let prepared;
+  const sessions={prepare(id,options){prepared=id;return ctx.sessions.prepare(id,options);},
+    get:id=>ctx.sessions.get(id)};
+  const llm={async *stream(input){
+    assert.equal(input.messages.length,1);
+    assert.deepEqual(input.tools,[]);
+    assert.equal(ctx.sessions.get(prepared),undefined);
+    yield {type:'text-delta',index:0,text:'{"action":"rest"}'};
+    yield {type:'finish',reason:{kind:'stop'}};
+  }};
+  const decision=await requestReflection({sessions,llm},{provider:'fixture',model:'fixture'},
+    {candidates:[],maxBody:1200},new AbortController().signal);
+  assert.deepEqual(decision,{action:'rest'});
+  assert.equal(ctx.sessions.get(prepared),undefined);
+  assert.equal(ctx.agents.get(prepared),undefined);
+  // Feed real DSH message envelopes and the paired serializer to the passive-wait tracker.
+  {
+    const {trackWait}=await import('../lib/solitude-wait.js');
+    const {createAssistantMessage,createToolResultMessage}=requireDSH('@deepseek-ai/dsh-llm');
+    const serialize=bridge?(await import(pathToFileURL(path.join(bridge,'src','qq-model-view.js')))).serializeModelData:JSON.stringify;
+    const tracker=trackWait(), chat=ctx.sessions.prepare(randomUUID(),{meta:{}});
+    const key='private:123',callId='fixture-call',name='mcp__snowluma__qq_wait_for_messages';
+    const args=JSON.stringify({key,purpose:'messages'});
+    const message=createAssistantMessage({source:{provider:'fixture',model:'fixture'},
+      content:[{type:'tool-call',name,id:callId,arguments:args}]});
+    chat.append('turn/start',{turn:1});
+    tracker.event(chat,chat.append('assistant/message',{turn:1,step:1,message},{surfaceOp:'append'}),0);
+    const call=chat.append('tool/call',{turn:1,step:1,name,callId,arguments:args});
+    tracker.event(chat,call,0);
+    assert.equal(tracker.waiting(chat),true);
+    const text=serialize({ok:true,key,purpose:'messages',arrived:false,timeout:true,waitedMs:300000,
+      newMessages:[],unreadCount:0});
+    const result=createToolResultMessage({callId,isError:false,content:[{type:'text',text}]});
+    tracker.event(chat,chat.append('tool/result',{turn:1,step:1,message:result},
+      {surfaceOp:'append',sourceEventSeqs:[call.seq]}),300000);
+    assert.equal(tracker.event(chat,chat.append('turn/end',{turn:1,reason:{kind:'completed'}}),301000),300000);
+  }
+  ctx.provide('llm',llm);
   let unexpectedCalls=0;
   if(bridge){
     // 只用同名空工具验证预设过滤和调用拦截。没有外部服务、文件或执行能力。
@@ -133,6 +174,18 @@ try {
     assert.equal((await call(reflect,'mcp__snowluma__qq_send_message',{})).isError,true);
     assert.equal(unexpectedCalls,0);
   }
+  const executor=async(body,code)=>{
+    const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/dfy-memory/autonomy/executor',{
+      method:'POST',headers:{'x-dfy-settings':process.env.DFY_SETTINGS_TOKEN,'content-type':'application/json'},
+      body:JSON.stringify(body)});
+    assert.equal(response.status,code);
+    return response.json();
+  };
+  const authorize={mode:'run',confirm:true,revision:0,bindingRevision:revision};
+  await executor({...authorize,confirm:false},409);
+  await executor({...authorize,bindingRevision:revision-1},409);
+  const enabled=await executor(authorize,200);
+  await executor({mode:'bridge',revision:enabled.revision},200);
   const spark={action:'spark',title:'窗边的光斑'};
   assert.equal((await call(office,'dfy_intention',spark)).isError,true);
   assert.equal((await call(reflect,'dfy_intention',spark)).isError,true);

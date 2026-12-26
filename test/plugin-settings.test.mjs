@@ -80,6 +80,27 @@ test('import copies only validated tuning, never credentials, owner or paths',as
   assert.equal((await f.boot()('tuning')).values.injectEveryNWakes,9);
 });
 
+test('plugin observation blocks only Bridge solitude, does not spend, and can be rolled back',async t=>{
+  const f=fixture(t);
+  const config={bindingFile:path.join(f.profile,'shared.json'),bridgeConfig:false};
+  const b=createBinding(config);
+  b.change('fixture-chat',0);
+  const auth={'x-dfy-session':'fixture-chat','x-dfy-revision':'1','x-dfy-grant':b.read().grant};
+  const req=f.boot(config);
+  const status=()=>req('autonomy/status',undefined,auth);
+  const mode='observe';
+  assert.equal((await req('autonomy/executor',{mode,revision:0},auth)).status,403);
+  assert.equal((await req('autonomy/executor',{mode,revision:0})).status,200);
+  assert.equal((await status()).eligible,false);
+  assert.equal((await req('autonomy/status')).executor.mode,mode);
+  assert.equal((await req('autonomy/status?contact=1',undefined,auth)).contact.mode,'off');
+  for(const action of ['claim','commit','abort'])
+    assert.equal((await req('autonomy/'+action,{},auth)).status,409);
+  assert.equal((await status()).attempts,0);
+  assert.equal((await req('autonomy/executor',{mode:'bridge',revision:1})).status,200);
+  assert.equal((await status()).eligible,true);
+});
+
 test('shared binding still authorizes Bridge while live cadence comes from plugin',async t=>{
   const f=fixture(t);f.write();
   const config={bindingFile:path.join(f.profile,'shared.json'),personaId:'fixture'};
@@ -92,6 +113,15 @@ test('shared binding still authorizes Bridge while live cadence comes from plugi
   const saved=await req('tuning',{patch:{injectEveryNWakes:5}});
   assert.equal(saved.values.normalDays,12);
   assert.equal((await plan()).every,5);
+  assert.equal(saved.values.maintenanceMode,'bridge');
+  assert.equal((await req('tuning',{patch:{maintenanceMode:'plugin-qq'}})).ok,true);
+  for (const route of ['maintain','window/roll']) {
+    assert.equal((await req(route,{},auth)).status,409);
+    assert.equal((await req(route,{},{...auth,'x-dfy-grant':'wrong'})).status,403);
+  }
+  assert.equal((await plan()).every,5);
+  await req('tuning',{patch:{maintenanceMode:'bridge'}});
+  assert.equal((await req('maintain',{},auth)).status,200);
   assert.equal(JSON.parse(fs.readFileSync(f.bridgeConfig)).memory.injectEveryNWakes,9);
   b.change(null,1);
   assert.equal((await plan()).status,403);

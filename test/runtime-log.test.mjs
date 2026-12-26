@@ -11,6 +11,21 @@ const temp=t=>{
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 };
+test('solitude logs only diagnostic codes and model source, never provider, route or binding data',t=>{
+  const dir=temp(t),log=createRuntimeLog(dir,'memory');
+  log('autonomy',{source:'reflect',mode:'run',result:'skipped',reason:'qq-busy',idleMinutes:4,
+    routeSource:'stored',provider:'sensitive',model:'sensitive',grant:'sensitive',sessionId:'sensitive'});
+  log('autonomy',{reason:'model-server',message:'sensitive'});
+  log('autonomy',{routeSource:'sensitive',reason:'sensitive'});
+  const raw=fs.readFileSync(path.join(dir,'memory.jsonl'),'utf8');
+  assert.doesNotMatch(raw,/sensitive/);
+  const [first]=raw.trim().split('\n').map(JSON.parse);
+  assert.equal(first.reason,'qq-busy');
+  assert.match(raw,/model-server/);
+  assert.equal(first.routeSource,'stored');
+  assert.equal(first.idleMinutes,4);
+});
+
 test('R4c logs bounded references and sanitized emotions without raw identifiers',t=>{
   const dir=temp(t);
   const log=createRuntimeLog(dir,'bridge');

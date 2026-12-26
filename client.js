@@ -585,17 +585,137 @@ var settings = (() => {
   }
 
   // ui/pages/autonomy/continuity.js
-  function Continuity({ s, button, jpost, refresh }) {
+  function Continuity({ s }) {
     return typeof s?.selfContext === "string" && h(
       "div",
       { style: S.card },
       h("h3", { style: S.h3 }, "主会话可见内容 · 预览"),
       h("p", { style: { ...S.p, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, s.continuity ? s.selfContext || "暂时没有可带入聊天的经历或念头。" : "已关闭，之前带入聊天的内容仍会保留。"),
-      h("p", { style: S.meta }, "完整注入时随记忆更新，最多 200 字。独处可以另写一句给自己的摘要。私密正文不会自动带入聊天，分享权限单独设置。"),
-      s.reason === "busy" ? h("p", { style: S.meta }, "本次独处结束后可切换。") : button(s.continuity ? "关闭近况同步" : "开启近况同步", async () => {
-        await jpost("/autonomy/continuity", { enabled: !s.continuity, revision: s.revision });
-        await refresh();
-      })
+      h("div", { style: S.meta }, "最多 200 字。私人手记正文不会自动带入聊天。")
+    );
+  }
+
+  // ui/pages/autonomy/preferences.js
+  var choices = [
+    ["guidance", "独处建议", "参考当前感受和已有进展，安排下一次独处。"],
+    ["growth", "人格成长", "从新经历中记录偏好、观点和习惯。"],
+    ["reflection", "自我反思", "在已有独处机会中回看相关决定和经历。"],
+    ["continuity", "近况同步", "让聊天看到近况摘要。关闭后已写入聊天的内容仍会保留。"]
+  ];
+  function Preferences({ s, button, jpost, refresh }) {
+    const available = choices.filter(([key]) => typeof s?.[key] === "boolean");
+    if (!available.length) return null;
+    const locked = s.reason === "busy";
+    return h(
+      "div",
+      { style: S.card },
+      h("h3", { style: S.h3 }, "成长与同步"),
+      locked && h("p", { style: S.meta }, "本次独处结束后可调整。"),
+      ...available.map(([key, title, hint]) => h(
+        "div",
+        { key, style: {
+          ...S.actions,
+          justifyContent: "space-between",
+          padding: "10px 0",
+          borderTop: S.card.border
+        } },
+        h(
+          "div",
+          { style: { flex: "1 1 175px", minWidth: 0 } },
+          h("strong", { style: { fontSize: 13 } }, title),
+          h("div", { style: S.meta }, hint)
+        ),
+        locked ? h("span", { style: S.meta }, s[key] ? "已开启" : "已关闭") : button((s[key] ? "关闭" : "开启") + title, async () => {
+          await jpost("/autonomy/" + key, { enabled: !s[key], revision: s.revision });
+          await refresh();
+        })
+      ))
+    );
+  }
+
+  // ui/pages/autonomy/executor.js
+  var modes = { bridge: "桥接调度", observe: "插件观察", run: "插件执行" };
+  var reasons = {
+    "session-prepare": "创建独处会话失败",
+    "session-input": "准备独处材料失败",
+    "adapter-missing": "未找到模型适配器",
+    "model-auth": "模型凭据无效",
+    "model-quota": "模型账户额度不足",
+    "model-rate": "模型服务限流",
+    "model-network": "模型连接失败",
+    "model-server": "模型服务端异常",
+    "model-config": "模型或请求配置不兼容",
+    "model-aborted": "模型服务取消请求",
+    "model-dispatch": "提交模型请求失败",
+    "model-stream": "读取模型响应失败",
+    "model-finish": "模型异常结束",
+    "model-empty": "模型未返回完整响应",
+    "model-timeout": "模型请求超时",
+    "route-check": "复核会话或模型失败",
+    "save-failed": "保存独处结果失败",
+    "not-ready": "等待绑定会话和模型",
+    "idle-short": "尚未达到空闲时间",
+    "qq-wait": "正在等待 QQ 消息，回合结束后核算空闲时间",
+    "qq-busy": "桥接报告忙碌",
+    "agent-busy": "聊天仍在进行",
+    "inbox-pending": "聊天有待处理输入",
+    "session-unavailable": "无法确认已保存的会话或上次模型",
+    "model-missing": "聊天尚无可用模型",
+    "host-unavailable": "宿主模型服务不可用",
+    "read-only": "只读模式",
+    "quiet-hours": "不在运行时段",
+    observed: "符合条件，未调用模型",
+    saved: "已保存",
+    running: "本次独处进行中",
+    interrupted: "已中断",
+    stale: "需要重新授权",
+    unavailable: "暂不可用",
+    timeout: "已超时",
+    bad_output: "结果未通过检查"
+  };
+  function Schedule({ s, names, format }) {
+    const state = s.executor;
+    if (!state || state.mode === "bridge") return null;
+    const status = !state.authorized ? "绑定已变化，请重新授权" : !state.available ? "宿主暂不可用或处于只读模式" : s.paused ? "已暂停" : reasons[state.detail] || reasons[state.reason] || names[state.reason] || "等待检查";
+    return h(
+      "div",
+      { style: { ...S.meta, borderTop: S.card.border, paddingTop: 8, marginTop: 8 } },
+      h("div", null, status, state.lastCheckAt ? " · " + format(state.lastCheckAt) : ""),
+      state.lastCheckAt && [
+        Number.isFinite(state.idleMinutes) ? "检查时空闲 " + state.idleMinutes + " 分钟" : "",
+        state.routeSource === "stored" ? "已保存会话" : state.routeSource === "loaded" ? "已加载会话" : "",
+        state.nextCheckAt ? "下次检查约 " + format(state.nextCheckAt) : ""
+      ].filter(Boolean).join(" · ")
+    );
+  }
+  function Executor({ s, jpost, refresh, busy, run }) {
+    const [confirm, setConfirm] = React.useState(false);
+    const state = s?.executor;
+    if (!state) return null;
+    const change = (mode) => run(async () => {
+      await jpost("/autonomy/executor", { revision: s.revision, bindingRevision: state.bindingRevision, mode, confirm: mode === "run" && confirm });
+      setConfirm(false);
+      await refresh();
+    });
+    const local = state.mode !== "bridge";
+    return h(
+      "div",
+      { style: S.card },
+      h("h3", { style: S.h3 }, "独处执行方 · " + modes[state.mode]),
+      h("p", { style: S.p }, "插件观察只检查条件，不领取机会。插件执行会使用绑定会话最近的模型，可能产生费用。两种插件模式都会停止桥接领取独处任务。"),
+      h("p", { style: S.meta }, state.storedAvailable ? "聊天会话卸载后仍可使用上次实际请求的模型。启用桥接可选接口后，QQ 新消息也会打断独处。" : "当前宿主需要聊天会话保持加载。"),
+      h(
+        "div",
+        { style: S.actions },
+        local && h("button", { style: S.btn, disabled: busy, onClick: () => change("bridge") }, "恢复桥接调度"),
+        state.mode !== "observe" && h("button", { style: S.btn, disabled: busy || !state.available, onClick: () => change("observe") }, "仅插件观察")
+      ),
+      state.available && (state.mode !== "run" || !state.authorized) && h(
+        "div",
+        { style: S.actions },
+        h("label", null, h("input", { type: "checkbox", checked: confirm, disabled: busy, onChange: (e) => setConfirm(e.target.checked) }), "允许后台调用模型"),
+        h("button", { style: S.btn, disabled: busy || !confirm || s.reason === "unbound", onClick: () => change("run") }, "开启插件执行")
+      )
     );
   }
 
@@ -606,10 +726,6 @@ var settings = (() => {
       { style: S.card },
       h("h3", { style: S.h3 }, "自我反思与认知 · " + (s.reflection ? "已开启" : "已关闭")),
       h("p", { style: S.meta }, "在已有独处机会中回看相隔至少 24 小时的相关决定与经历。每 7 天最多写一次。正文私密，只有另写的近况摘要可进入聊天。"),
-      s.reason === "busy" ? h("p", { style: S.meta }, "本次独处结束后可调整。") : button(s.reflection ? "关闭自我反思" : "开启自我反思", async () => {
-        await jpost("/autonomy/reflection", { enabled: !s.reflection, revision: s.revision });
-        await refresh();
-      }),
       s.reflection && !s.reviews.length && h("p", { style: S.meta }, "暂时没有回顾。圆子可以选择跳过。"),
       ...s.reviews.map((r) => h(
         "details",
@@ -634,10 +750,6 @@ var settings = (() => {
       { style: S.card },
       h("h3", { style: S.h3 }, "经历与人格成长 · " + (s.growth ? "已开启" : "已关闭")),
       h("p", { style: S.meta }, "独处时可以记录自己的偏好、观点和习惯。每类保留一条，至少 3 天有手记支持且首尾相隔满 7 天后，才会随近况进入聊天。"),
-      s.reason === "busy" ? h("p", { style: S.meta }, "本次独处结束后可调整。") : button(s.growth ? "关闭人格成长" : "开启人格成长", async () => {
-        await jpost("/autonomy/growth", { enabled: !s.growth, revision: s.revision });
-        await refresh();
-      }),
       s.growth && !s.continuity && h("p", { style: S.meta }, "近况同步已关闭，成长记录仅供独处和此处查看。"),
       s.growth && !s.traits.length && h("p", { style: S.meta }, "尚未记录观察。不会从旧手记自动推断。"),
       ...s.traits.map((t) => h(
@@ -656,18 +768,14 @@ var settings = (() => {
   }
 
   // ui/pages/autonomy/guidance.js
-  function Guidance({ s, button, jpost, refresh }) {
+  function Guidance({ s }) {
     return s?.preview && h(
       "div",
       { style: S.card },
       h("h3", { style: S.h3 }, "独处建议 · " + (s.guidance ? "已开启" : "已关闭")),
       h("p", { style: S.p }, "当前预览" + (s.preview.energy == null ? "" : " · 精力 " + Math.round(s.preview.energy * 100) + "%")),
       h("p", { style: S.p }, s.preview.text, s.preview.title ? "「" + s.preview.title + "」" : ""),
-      h("p", { style: S.meta }, "开启后，下次独处会参考感受和已有进展排列候选。预览不调用模型，也不占用独处次数。"),
-      s.reason === "busy" ? h("p", { style: S.meta }, "本次独处结束后可切换。") : button(s.guidance ? "关闭独处建议" : "开启独处建议", async () => {
-        await jpost("/autonomy/guidance", { enabled: !s.guidance, revision: s.revision });
-        await refresh();
-      })
+      h("div", { style: S.meta }, "预览不会调用模型，也不占用独处次数。")
     );
   }
 
@@ -763,7 +871,8 @@ var settings = (() => {
       ...s.history.map((a, i) => h(
         "div",
         { key: i, style: S.p },
-        format(a.startedAt) + " · " + (names[a.outcome] || a.outcome) + (a.reasonCode ? " · " + a.reasonCode : ""),
+        format(a.startedAt) + " · " + (names[a.outcome] || a.outcome) + (a.reasonCode ? " · " + (reasons[a.detail] || reasons[a.reasonCode] || "原因未知") : ""),
+        a.technical && h("div", { style: S.meta }, "技术故障，本次未占用独处额度"),
         a.advice && h("div", { style: S.meta }, "当时的建议 · " + a.advice)
       ))
     );
@@ -775,15 +884,24 @@ var settings = (() => {
       "div",
       { style: S.card },
       h("h3", { style: S.h3 }, "私人手记"),
-      ...s.recent.map((e) => h("div", { key: e.id }, button(e.title + " · " + format(e.createdAt), async () => {
-        setEntry((await jpost("/autonomy/entry", { id: e.id })).entry);
-      }))),
-      entry ? h("div", { style: { whiteSpace: "pre-wrap" } }, entry.body) : null
+      !s.recent.length && h("div", { style: S.meta }, "还没有手记。"),
+      ...s.recent.map((e) => h(
+        "div",
+        { key: e.id, style: { marginTop: 8 } },
+        button((entry?.id === e.id ? "收起 · " : "") + e.title + " · " + format(e.createdAt), async () => {
+          if (entry?.id === e.id) return setEntry(null);
+          const { entry: note } = await jpost("/autonomy/entry", { id: e.id });
+          setEntry({ ...note, id: e.id });
+        }),
+        entry?.id === e.id && h("div", { style: { ...S.box, ...S.p, marginTop: 8, whiteSpace: "pre-wrap" } }, entry.body)
+      ))
     );
   }
 
   // ui/pages/autonomy/index.js
+  var views = ["近况与兴趣", "成长与手记", "独处设置"];
   function Activity({ jget, jpost }) {
+    const [view, setView] = React.useState(views[0]);
     const [s, setStatus] = React.useState(null);
     const [entry, setEntry] = React.useState(null);
     const [error, setError] = React.useState("");
@@ -802,6 +920,8 @@ var settings = (() => {
       aborted: "中断",
       ready: "预算可用",
       disabled: "已停用",
+      "retry-wait": "技术故障，等待重试",
+      "retry-limit": "今日技术故障已达上限，暂停重试",
       unbound: "未绑定",
       busy: "已有任务",
       paused: "已暂停",
@@ -843,21 +963,67 @@ var settings = (() => {
       s && h(
         "div",
         { style: S.card },
-        h("h3", { style: S.h3 }, names[s.reason] || s.reason),
-        h("p", { style: S.p }, "今日已领取 " + s.count + " 次 · 共保存 " + s.entries + " 段手记"),
-        ["cooldown", "daily-limit", "busy"].includes(s.reason) ? h("p", null, "最早可再尝试 " + format(s.nextEligibleAt)) : null,
-        h("p", { style: S.meta }, "此处仅显示记忆端预算。桥接开启后台运行后才会消耗模型用量，实际运行还取决于会话是否空闲。")
+        h(
+          "div",
+          { style: { ...S.actions, justifyContent: "space-between" } },
+          h("strong", { style: S.big }, names[s.reason] || s.reason),
+          s.executor && h("span", { style: S.meta }, modes[s.executor.mode])
+        ),
+        h("div", { style: { ...S.meta, marginTop: 4 } }, "今日已用额度 " + s.count + " 次 · 共保存 " + s.entries + " 段手记"),
+        ["retry-wait", "retry-limit"].includes(s.reason) && h("div", { style: S.meta }, "最早重试时间 " + format(s.retryWindowAt ?? s.nextEligibleAt) + " · 仍需满足运行时段和空闲条件"),
+        ["cooldown", "daily-limit", "busy"].includes(s.reason) && h("div", { style: S.meta }, "最早可再尝试 " + format(s.nextEligibleAt)),
+        h(Schedule, props)
       ),
-      h(Continuity, props),
-      h(Reflection, props),
-      h(Growth, props),
-      h(Guidance, props),
-      h(Contact, props),
-      h(Sharing, props),
-      h(Interests, props),
-      h(Intentions, props),
-      h(History, props),
-      h(Journal, props)
+      s && h(
+        "div",
+        { role: "group", "aria-label": "独处内容", style: {
+          display: "grid",
+          gridTemplateColumns: "repeat(3,minmax(0,1fr))",
+          gap: 3,
+          borderRadius: 9,
+          padding: 3,
+          background: "rgba(127,127,127,.07)",
+          marginBottom: sectionGap
+        } },
+        ...views.map((label) => h("button", {
+          key: label,
+          type: "button",
+          "aria-pressed": view === label,
+          onClick: () => setView(label),
+          style: {
+            ...S.tab,
+            ...view === label ? S.tabOn : {},
+            minWidth: 0,
+            whiteSpace: "normal",
+            padding: "7px 2px",
+            fontSize: 12
+          }
+        }, label))
+      ),
+      s && view === views[0] && h(
+        React.Fragment,
+        null,
+        h(Continuity, props),
+        h(Interests, props),
+        h(Intentions, props),
+        h(Guidance, props)
+      ),
+      s && view === views[1] && h(
+        React.Fragment,
+        null,
+        h(Growth, props),
+        h(Reflection, props),
+        h(Journal, props),
+        h(History, props)
+      ),
+      s && view === views[2] && h(
+        React.Fragment,
+        null,
+        h(Executor, { ...props, key: s.executor?.bindingRevision }),
+        h(Preferences, props),
+        h(Contact, props),
+        h(Sharing, props)
+      )
     );
   }
 

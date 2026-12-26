@@ -1,6 +1,6 @@
 {
   "name": "dsh-dfy-memory",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "DSH 插件，按会话提供长期记忆、情绪、兴趣、独处记录和设置页",
   "type": "module",
   "main": "index.js",
@@ -27,6 +27,7 @@
     "scripts/verify-dsh-scope.mjs",
     "scripts/verify-dsh-settings.mjs",
     "scripts/verify-dsh-profile.mjs",
+    "scripts/verify-stored-route.mjs",
     "docs",
     "README.md",
     "LICENSE",

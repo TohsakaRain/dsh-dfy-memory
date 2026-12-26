@@ -38,13 +38,14 @@ try{
     const dest=path.join(profile,'node_modules',name);
     fs.mkdirSync(dest,{recursive:true});
     for(const f of files) fs.cpSync(path.join(src,f),path.join(dest,f),{recursive:true});
-    if(name==='dsh-dfy-memory' && process.argv.includes('--m0')){
+    if(name==='dsh-dfy-memory' && (process.argv.includes('--m0')||process.argv.includes('--stored'))){
+      const script=process.argv.includes('--stored')?'verify-stored-route.mjs':'m0-session.mjs';
       const entry=path.join(dest,'index.js');
       const marker='export function apply(ctx, config = {}) {';
       const src=fs.readFileSync(entry,'utf8');
       assert(src.includes(marker));
-      fs.copyFileSync(path.join(root,'scripts','m0-session.mjs'),path.join(dest,'m0-session.mjs'));
-      fs.writeFileSync(entry,"import {probe} from './m0-session.mjs';\n"+src.replace(marker,marker+'\n  probe(ctx,config);'));
+      fs.copyFileSync(path.join(root,'scripts',script),path.join(dest,script));
+      fs.writeFileSync(entry,`import {probe} from './${script}';\n`+src.replace(marker,marker+'\n  probe(ctx,config);'));
     }
     cfg.dsh.profile.bundles.push(name);
     cfg.dependencies[name]='file:node_modules/'+name;
@@ -78,6 +79,13 @@ try{
   for(let i=0;i<50&&!fs.existsSync(log);i++) await new Promise(r=>setTimeout(r,100));
   assert.ok(fs.existsSync(log),'Memory plugin did not start');
   console.log('DSH web listening on loopback, memory plugin started');
+  if(process.argv.includes('--stored')){
+    const result=path.join(config.dataRoot,'stored-check.json');
+    for(let i=0;i<150&&!fs.existsSync(result);i++)await new Promise(r=>setTimeout(r,100));
+    const report=JSON.parse(fs.readFileSync(result,'utf8'));
+    console.log('Stored session check',report);
+    assert.deepEqual(report,{unloaded:true,persisted:true,selected:true,saved:true,stillUnloaded:true});
+  }
   if(process.argv.includes('--m0')){
     const result=path.join(config.dataRoot,'probe.json');
     for(let i=0;i<200&&!fs.existsSync(result);i++)await new Promise(r=>setTimeout(r,100));
@@ -162,6 +170,13 @@ try{
     if(standalone){
       await button('记忆参数').click();
       await page.getByText('正在使用插件保存的记忆参数。').waitFor();
+      const maintenance=page.locator('select').filter({has:page.locator('option[value="plugin-dsh"]')});
+      assert.equal(await maintenance.inputValue(),'bridge');
+      await maintenance.selectOption('plugin-dsh');
+      await button('保存').click();
+      await page.getByText('已保存 1 项',{exact:false}).waitFor();
+      await button('重新读取').click();
+      await page.locator('select:has(option[value="plugin-dsh"]:checked)').waitFor();
       await button('注入').click();
       await text('高级参数').click();
       await page.locator('select').filter({has:page.locator('option[value="turn"]')}).selectOption('turn');
@@ -169,6 +184,13 @@ try{
       await page.getByText('按回合注入已绑定会话',{exact:false}).waitFor();
       await button('关闭自注入').click();
       await button('打开自注入').waitFor();
+      await button('独处与兴趣').click();
+      await button('独处设置').click();
+      await button('仅插件观察').click({timeout:6000});
+      await text('独处执行方 · 插件观察').waitFor();
+      await page.getByText(/聊天会话卸载后仍可使用/).waitFor({timeout:5000});
+      await button('恢复桥接调度').click();
+      await text('独处执行方 · 桥接调度').waitFor();
     }else{
     const {pathToFileURL}=await import('node:url');
     const {NodeApiClient,unwrap}=await import(pathToFileURL(path.join(bridge,'src/dsh-client.js')));
@@ -197,6 +219,19 @@ try{
     const memory={sessionId:binding.chatSessionId,grant:binding.grant,revision:binding.revision};
     const fetchBlock=()=>fetchPromptBlock(origin,{trace,memory,fetchImpl:host.doFetch,parts:'all',plan:true,timeoutMs:3000});
     const block=await fetchBlock();
+    const linkPath=path.join(bridge,'bridge-plugins','_host','memory-link.mjs');
+    let link;
+    if(fs.existsSync(linkPath)) {
+      const {createMemoryLink}=await import(pathToFileURL(linkPath));
+      const {createMemoryTransport}=await import(pathToFileURL(path.join(bridge,'bridge-plugins','_host','memory-auth.mjs')));
+      const current=()=>memory;
+      link=createMemoryLink({getBase:()=>origin,current,transport:createMemoryTransport(()=>host,current),trace});
+      const state=await link.sync(memory,false);
+      assert.ok(state && Number.isSafeInteger(state.manualMoodCount));
+      assert.deepEqual(state.days,[]);
+      assert.equal(state.due,null);
+      assert.equal((await link.contact({memory})).mode,'off');
+    }
     const {default:autonomy}=await import(pathToFileURL(path.join(bridge,'bridge-plugins','autonomy','plugin.mjs')));
     const services={};
     autonomy.apply({trace,memoryTransport:host.doFetch,log:()=>{},provide:(k,v)=>services[k]=v,
@@ -225,6 +260,10 @@ try{
     await text('未绑定').waitFor();
     assert.equal(block.ok,true);
     assert.equal((await fetchBlock()).reason,'http-403');
+    if(link) {
+      assert.equal(await link.sync(memory,false),null);
+      console.log('QQ link OK: authenticated sync, contact policy and revocation');
+    }
     console.log('Profile UI OK: bound, requested, simulated proposal saved, traces paired, revoked');
     }
   }

@@ -187,6 +187,7 @@ try{
     };
     await checkSpacing('暂停独处');
     await page.getByText('主会话可见内容 · 预览',{exact:true}).waitFor();
+    await button('独处设置').click();
     await button('关闭近况同步').click();
     await button('开启近况同步').click();
     await button('关闭近况同步').waitFor();
@@ -196,12 +197,14 @@ try{
     life.commit({personaId:'default',attemptId,revision,decision:{action:'progress',kind:'fragment',
       id:intentionId,body:'草图里画了一条河',nextStep:'补画桥梁',trait:{kind:'habit',text:'我习惯先画路线图'}}});
     await button('刷新').click();
+    await button('成长与手记').click();
     await page.getByText('习惯 · 观察中',{exact:true}).waitFor();
     page.once('dialog',dialog=>dialog.accept());
     await button('移除这条习惯').click();
     await button('移除这条习惯').waitFor({state:'detached'});
     assert.equal(life.overview().traits.length,0);
     assert.equal(life.status().entries,1);
+    await button('独处设置').click();
     await button('开启自我反思').click();
     await button('关闭自我反思').waitFor();
     const writeActivity=(requestId,decision)=>{
@@ -212,6 +215,7 @@ try{
     writeActivity('next-ui',{action:'finish',id:intentionId,kind:'fragment',body:'画完了两座桥'});
     writeActivity('review-ui',{action:'review',body:'我发现先画河流更容易确定桥的位置。'});
     await button('刷新').click();
+    await button('成长与手记').click();
     await page.locator('summary').filter({hasText:'留下片段 → 完成'}).click();
     await page.getByText('我发现先画河流更容易确定桥的位置。',{exact:true}).waitFor();
     page.once('dialog',dialog=>dialog.accept());
@@ -219,15 +223,18 @@ try{
     await button('移除这次回顾').waitFor({state:'detached'});
     assert.equal(life.overview().reviews.length,0);
     assert.equal(life.status().entries,2);
+    await button('独处设置').click();
     await page.getByLabel('私聊策略').selectOption('topics');
     await button('开启主动分享').click();
     await button('关闭主动分享').waitFor();
     await button('开启独处建议').click();
     await button('关闭独处建议').waitFor();
+    await button('近况与兴趣').click();
     await page.getByText('独处建议 · 已开启',{exact:true}).waitFor();
     await button('暂停独处').click();
     await page.setViewportSize({width:390,height:844});
     await checkSpacing('恢复独处资格');
+    await button('独处设置').click();
     await button('关闭自我反思').click();
     await button('开启自我反思').waitFor();
     await button('关闭人格成长').click();
