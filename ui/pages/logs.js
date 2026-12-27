@@ -20,7 +20,7 @@ export function RuntimeLogs({jget}) {
   const state={ok:'有记录',empty:'暂无日志',unconfigured:'未配置',unavailable:'读取失败'};
   const names={start:'启动',stop:'退出',tool:'工具',http:'接口',binding:'会话绑定',mount:'工具挂载',
     wake:'唤醒',turn:'模型回合',decision:'行为选择',usage:'模型用量',incoming:'收到消息',reply:'已回复',prompt:'模型投递',plugin:'插件',injection:'记忆注入',
-    'self-inject':'自注入',autonomy:'独处',mood:'心情',affinity:'关系'};
+    'self-inject':'自注入',autonomy:'独处',mood:'心情',affinity:'关系',diary:'后台日记'};
   const results={ok:'正常',denied:'拒绝',skipped:'跳过',error:'失败',started:'开始'};
   const rows=(data?.rows||[]).filter(r=>(!failures||['error','denied'].includes(r.result))
     && JSON.stringify(r).toLowerCase().includes(filter.trim().toLowerCase()));

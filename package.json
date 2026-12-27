@@ -24,6 +24,7 @@
     "!test/ui",
     "scripts/demo-autonomy.mjs",
     "scripts/migrate-emotion.mjs",
+    "scripts/review-memory.mjs",
     "scripts/verify-dsh-scope.mjs",
     "scripts/verify-dsh-settings.mjs",
     "scripts/verify-dsh-profile.mjs",

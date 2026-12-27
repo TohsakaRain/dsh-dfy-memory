@@ -67,6 +67,9 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   await order.fill('10200');
   await click('记忆参数');
   await order.fill('6');
+  const promiseMode=page.locator('.dfy-page select');
+  assert.equal(await promiseMode.inputValue(),'continuous');
+  await promiseMode.selectOption('keyword');
   await click('介绍');
   await see('这是什么');
   await click('数据目录');
@@ -75,11 +78,12 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   assert.equal(await order.inputValue(),'10200');
   await click('记忆参数');
   assert.equal(await order.inputValue(),'6');
+  assert.equal(await promiseMode.inputValue(),'keyword');
   await click('保存');
   assert.ok(await button('保存中…').isDisabled());
   await button('保存中…').evaluate(el=>el.click());
   await page.evaluate(()=>window.releaseSave());
-  await see('已保存 1 项');
+  await see('已保存 2 项');
   await click('运行日志');
   await click('下一页');
   await see('preview-10');
@@ -138,7 +142,7 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   assert.equal(await page.getByText('这是一篇虚构手记。').count(),0);
   const calls=await page.evaluate(()=>window.calls);
   assert.deepEqual(calls.filter(([m])=>m==='POST'),[
-    ['POST','tuning',{patch:{injectEveryNWakes:6}}],
+    ['POST','tuning',{patch:{injectEveryNWakes:6,promiseMode:'keyword'}}],
     ['POST','autonomy/contact',{mode:'natural',revision:1}],
     ['POST','autonomy/entry',{id:'note'}],
   ]);

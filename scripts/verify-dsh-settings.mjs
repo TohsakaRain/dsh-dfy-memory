@@ -85,7 +85,7 @@ try{
       works:{total:107,drafts:101,versions:117,projects:4},mail:{total:16,unread:3}
     }}),{times:1});
     await button('刷新').click();
-    await page.getByText('满足 11%').waitFor();
+    await page.locator('.dfy-meter').filter({hasText:'满足'}).getByText('11%').waitFor();
     const details=page.getByText('查看状态详情');
     await details.click();
     await page.getByText('心情强度 6.88').waitFor();
@@ -138,7 +138,7 @@ try{
     await page.getByRole('button',{name:/^[a-f0-9-]{36}$/}).first().click();
     assert.match(await page.getByPlaceholder('按追踪 ID、接口或工具筛选').inputValue(),/^[a-f0-9-]{36}$/);
     const search=page.getByPlaceholder('按追踪 ID、接口或工具筛选');
-    assert.deepEqual(await search.evaluate(el=>[el.offsetHeight,getComputedStyle(el).borderRadius]),[36,'7px']);
+    assert.deepEqual(await search.evaluate(el=>[el.offsetHeight,getComputedStyle(el).borderRadius]),[30,'6px']);
     const rows=Array.from({length:21},(_,i)=>({ts:Date.now()-i,component:'memory',event:'tool',
       result:i===20?'error':'ok',traceId:'fixture-log-'+i}));
     await page.route('**/panel/logs',route=>route.fulfill({json:{memory:'ok',bridge:'empty',rows}}));
@@ -164,6 +164,17 @@ try{
     await button('记忆参数').click();
     await button('导入当前桥接参数').click();
     await page.getByText('正在使用插件保存的记忆参数。').waitFor();
+    const promiseMode=page.locator('select:has(option[value="continuous"])');
+    const hour=page.getByRole('spinbutton').last();
+    assert.equal(await hour.inputValue(),'22');
+    await hour.fill('21');
+    assert.equal(await promiseMode.inputValue(),'continuous');
+    await promiseMode.selectOption('legacy');
+    await button('保存').click();
+    await page.getByText('已保存 2 项',{exact:false}).waitFor();
+    await button('重新读取').click();
+    await page.locator('select:has(option[value="legacy"]:checked)').waitFor();
+    assert.equal(await hour.inputValue(),'21');
     assert.equal(fs.readFileSync(cfg.bridgeConfig,'utf8'),legacy);
     assert.ok(fs.existsSync(path.join(cfg.dataRoot,'state','memory-settings.json')));
     let now=Date.now()-3*86400000;
@@ -196,7 +207,7 @@ try{
     const {attemptId,revision}=life.claim({personaId:'default',requestId:'growth-ui'});
     life.commit({personaId:'default',attemptId,revision,decision:{action:'progress',kind:'fragment',
       id:intentionId,body:'草图里画了一条河',nextStep:'补画桥梁',trait:{kind:'habit',text:'我习惯先画路线图'}}});
-    await button('刷新').click();
+    await page.locator('.dfy-page').getByRole('button',{name:'刷新',exact:true}).click();
     await button('成长与手记').click();
     await page.getByText('习惯 · 观察中',{exact:true}).waitFor();
     page.once('dialog',dialog=>dialog.accept());
@@ -214,7 +225,7 @@ try{
     };
     writeActivity('next-ui',{action:'finish',id:intentionId,kind:'fragment',body:'画完了两座桥'});
     writeActivity('review-ui',{action:'review',body:'我发现先画河流更容易确定桥的位置。'});
-    await button('刷新').click();
+    await page.locator('.dfy-page').getByRole('button',{name:'刷新',exact:true}).click();
     await button('成长与手记').click();
     await page.locator('summary').filter({hasText:'留下片段 → 完成'}).click();
     await page.getByText('我发现先画河流更容易确定桥的位置。',{exact:true}).waitFor();

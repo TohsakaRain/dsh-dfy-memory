@@ -2,8 +2,10 @@ export function mockPanel(){
   const root='D:\\Preview';
   const binding={available:true,bound:false,revision:0,sessions:[{id:'fixture',title:'虚构会话'}]};
   const paths={dataRoot:root,defaultDataRoot:root,source:'default',derived:{memory:root+'\\memory'}};
-  const tuning={found:true,file:'preview/config.json',defaults:{injectEveryNWakes:4},values:{injectEveryNWakes:4},
-    spec:[{group:'记忆注入',fields:[{key:'injectEveryNWakes',type:'number',label:'注入间隔',min:2,max:20,step:1}]}]};
+  const tuning={found:true,file:'preview/config.json',defaults:{injectEveryNWakes:4,promiseMode:'continuous'},values:{injectEveryNWakes:4,promiseMode:'continuous'},
+    spec:[{group:'记忆注入',fields:[{key:'injectEveryNWakes',type:'number',label:'注入间隔',min:2,max:20,step:1},
+      {key:'promiseMode',type:'enum',label:'承诺注入方式',def:'continuous',
+        options:[['continuous','持续注入（每轮）'],['keyword','长期约定按关键词'],['legacy','旧版筛选']]}]}]};
   const injection={source:'default',settings:{enabled:false,refreshMs:60000,order:10150,presets:[],cwdContains:[],parts:['memory']}};
   const activity={revision:1,reason:'retry-wait',nextEligibleAt:1700000300000,count:1,entries:1,continuity:true,selfContext:'今天给虚构的车站起了名字。',
     executor:{mode:'run',available:true,authorized:true,reason:'busy',detail:'qq-wait',lastCheckAt:1700000100000},

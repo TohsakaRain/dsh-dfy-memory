@@ -5,8 +5,78 @@ import fs from 'node:fs';
 for (const key of Object.keys(process.env)) if (/^DFY_/i.test(key)) delete process.env[key];
 import path from 'node:path';
 import os from 'node:os';
-import {createMemoryFacade,resolvePaths} from '../index.js';
+import {createMemoryFacade,registerTools,resolvePaths} from '../index.js';
 import {validateDecision} from '../lib/autonomy.js';
+
+test('affinity note-only edits preserve score, dates and mood while refreshing the export',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-note-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const paths=resolvePaths({dataRoot:dir});
+  const f=createMemoryFacade(paths,{emotionMode:'multi',owner:()=> 'fixture'});
+  f.emotion.setMood({score:7,feelings:[{type:'curiosity',weight:0.6}]});
+  const file=path.join(paths.stateDir,'emotion.json');
+  const doc=f.emotion.load();
+  doc.affinity.fixture={score:7.3,baseline:7,updatedAt:new Date(2020,0,1).getTime(),note:'old',noteAt:1000,linkedAt:new Date(2021,0,1,12,30).getTime(),linkedDelta:0.3};
+  fs.writeFileSync(file,JSON.stringify(doc));
+  const specs=[];
+  registerTools({tools:{register:s=>specs.push(s)}},f);
+  const tool=specs.find(s=>s.name==='dfy_affinity');
+  assert.match((await tool.execute({})).message,/old/);
+  assert.equal(fs.readFileSync(file,'utf8'),JSON.stringify(doc));
+  assert.throws(()=>f.emotion.setAffinity({who:'other',note:'unknown'}),/首次/);
+  assert.match((await tool.execute({note:'new reason'})).message,/new reason/);
+  const after=f.emotion.load();
+  const {noteAt}=after.affinity.fixture;
+  assert.ok(noteAt>2000);
+  assert.deepEqual(after.affinity.fixture,{...doc.affinity.fixture,noteAt,note:'new reason'});
+  assert.deepEqual(after.feelings,doc.feelings);
+  assert.equal(after.baseline,doc.baseline);
+  assert.match(fs.readFileSync(path.join(paths.stateDir,'emotion.md'),'utf8'),/new reason \| 2021-01-01 12:30/);
+  f.emotion.setAffinity({who:'fixture',score:8});
+  assert.equal(f.emotion.getAffinity('fixture').noteAt,noteAt);
+});
+
+test('score timestamp ignores notes and same-score writes, with no mandatory reminder',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-review-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,0,1,12)});
+  const paths=resolvePaths({dataRoot:dir});
+  const opts={emotionMode:'multi',owner:()=> 'fixture'};
+  const f=createMemoryFacade(paths,opts);
+  const format=(facade=f)=>facade.emotion.format({who:'fixture',nudge:false});
+  f.emotion.setAffinity({who:'fixture',score:7,note:'initial'});
+  const specs=[];
+  registerTools({tools:{register:s=>specs.push(s)}},f);
+  const tool=specs.find(s=>s.name==='dfy_affinity');
+  assert.equal(tool.parameters.properties.score,undefined);
+  assert.equal((await tool.execute({score:10,note:'override'})).ok,false);
+  assert.equal(f.emotion.getAffinity('fixture').score,7);
+  t.mock.timers.tick(14*86400000);
+  assert.doesNotMatch(format(),/dfy_affinity/);
+  const first=f.emotion.getAffinity('fixture').updatedAt;
+  f.emotion.setAffinity({who:'fixture',score:7});
+  assert.equal(f.emotion.getAffinity('fixture').updatedAt,first);
+  assert.doesNotMatch(format(),/dfy_affinity/);
+  f.emotion.setAffinity({who:'fixture',score:8});
+  const scoreTime=f.emotion.getAffinity('fixture').updatedAt;
+  assert.equal(scoreTime,Date.now());
+  assert.match(fs.readFileSync(path.join(paths.stateDir,'emotion.md'),'utf8'),
+    /〔2026-01-01〕initial \| 2026-01-15/);
+  assert.match((await tool.execute({})).message,/〔2026-01-01〕initial/);
+  for (const emotionMode of ['legacy','multi']) {
+    assert.match(format(createMemoryFacade(paths,{...opts,emotionMode})),/〔2026-01-01〕initial/);
+  }
+  assert.doesNotMatch(format(createMemoryFacade(paths,opts)),/dfy_affinity/);
+  t.mock.timers.tick(86400000);
+  await tool.execute({note:'new'});
+  assert.equal(f.emotion.getAffinity('fixture').updatedAt,scoreTime);
+  assert.doesNotMatch(format(),/dfy_affinity/);
+  await tool.execute({note:'repeat'});
+  assert.equal(f.emotion.getAffinity('fixture').note,'new');
+  t.mock.timers.tick(1000);
+  f.emotion.setAffinity({who:'fixture',score:6});
+  assert.equal(f.emotion.getAffinity('fixture').updatedAt,Date.now());
+});
 
 test('mixed feelings decay separately, resolve independently and change effort without changing relationships',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-feel-'));

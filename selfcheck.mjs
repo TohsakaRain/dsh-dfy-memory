@@ -174,7 +174,8 @@ ok(looksLikeBridgeConfig(fakeBridge) === false, '不认识的 json 不会被当�
 // ── 5c. 记忆调参（2026-11-22 从写死改成一份真源）────────────────
 console.log('\n[5c] 记忆调参');
 const specKeys = TUNING_SPEC.flatMap((g) => g.fields.map((f) => f.key));
-ok(specKeys.length === 15, 'spec 15 项（含维护执行方，淡出阈值只读）', `${specKeys.length} 项`);
+ok(specKeys.length === 18 && specKeys.includes('promiseMode') && TUNING_DEFAULTS.promiseMode === 'continuous',
+  'spec 18 项，承诺默认持续注入', `${specKeys.length} 项`);
 ok(TUNING_DEFAULTS.maintenanceMode === 'bridge', '已有配置沿用桥接维护');
 ok(!specKeys.includes('fadeThreshold'), '淡出阈值不在可编辑项里');
 ok(!specKeys.includes('blurKeepDays') && !specKeys.includes('normalKeepDays'), '第二段间隔不再单独暴露');
@@ -329,7 +330,7 @@ const badSchema = [...reg.values()].filter((t) => {
   return !(p && p.type === 'object' && typeof p.properties === 'object' && p.additionalProperties !== undefined);
 });
 ok(badSchema.length === 0, 'parameters 全是合法 JSON Schema', badSchema.length ? `坏了 ${badSchema.map((t) => t.name).join(',')}` : '');
-ok(reg.get('dfy_affinity')?.parameters?.properties?.score?.type === 'number', 'dfy_affinity.score 声明为 number');
+ok(!Object.hasOwn(reg.get('dfy_affinity').parameters.properties,'score'), 'dfy_affinity 不允许改分');
 
 // ⚠️ 2026-10-28 事故：返回**字符串**会被 DSH 判 `invalid output: "value" must be an object`。
 //    所以 execute 一律返回对象（字符串被包成 { message }）。这里断言这一点。
@@ -1137,11 +1138,7 @@ ok(statsWorks(wDir).latest, '统计里有最新一件');
   const affBefore = f3.emotion.getAffinity('x').score;
   f3.emotion.setMood({ score: 2, tone: '难受', cause: '跟他无关的事', intensity: 3 });
   const affAfter = f3.emotion.getAffinity('x').score;
-  // 2026-11-15 起的实现：心情偏离底色 ≥0.5 才联动，心情差会往下压（下调不减速），
-// 但被 band 夹在基线 ±1.5 之内。所以断言改成"下降但不超兜底"，而不是"一点都不动"。
-ok(affAfter < affBefore && affAfter >= affBefore - 1.5,
-  '心情 v2：心情差会往下压，但有兜底（不低于基线 −1.5）', `${affBefore} → ${affAfter}`);
-
+  ok(affAfter === affBefore, '心情 v2：与对方无关的心情不调整好感度', `${affBefore} → ${affAfter}`);
 
   // 导出的 md（方便人直接看）
   const mdFile = path.join(state2, 'emotion.md');

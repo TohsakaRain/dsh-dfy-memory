@@ -538,7 +538,8 @@ var settings = (() => {
       "self-inject": "自注入",
       autonomy: "独处",
       mood: "心情",
-      affinity: "关系"
+      affinity: "关系",
+      diary: "后台日记"
     };
     const results = { ok: "正常", denied: "拒绝", skipped: "跳过", error: "失败", started: "开始" };
     const rows = (data?.rows || []).filter((r) => (!failures || ["error", "denied"].includes(r.result)) && JSON.stringify(r).toLowerCase().includes(filter.trim().toLowerCase()));

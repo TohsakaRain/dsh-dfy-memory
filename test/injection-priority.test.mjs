@@ -107,12 +107,12 @@ test('small block reserves all cores and removes obsolete hooks on body rewrite'
   assert.doesNotMatch(block,/旧钩子|普通/);
 });
 
-test('current state contains only requested mood and nearest pending commitments',()=>{
+test('legacy current state contains only requested mood and nearest pending commitments',()=>{
   const facade={emotion:{format:()=> '心情'},promises:{
     list:()=>[9,7,4,2,1,99].map(n=>({text:'T'+n,dueAt:n*60000,notifiedAt:n===1?1:null})),
     format:items=>items.map(x=>x.text).join(',')
   }};
-  const block=currentStateBlock({facade,now:1,parts:[]});
+  const block=currentStateBlock({facade,now:1,parts:[],promiseMode:'legacy'});
   assert.match(block,/T2,T4,T7[\s\S]*心情/);
   assert.doesNotMatch(block,/T1|T9/);
   assert.equal(currentStateBlock({facade,now:1,parts:['memory']}),'');

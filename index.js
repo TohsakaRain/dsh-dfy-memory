@@ -8,6 +8,7 @@ import { createRuntimeLog } from './lib/runtime-log.mjs';
 import { createBinding, watchBoundAgent } from './lib/session-binding.js';
 import { createMaintenance } from './lib/maintenance.js';
 import { createSolitude } from './lib/solitude.js';
+import { createDailyDiary } from './lib/daily-diary.js';
 import { handleApi, looksLikeBridgeConfig } from './lib/webapi.mjs';
 import { TUNING_SPEC, TUNING_DEFAULTS, toCfg } from './lib/tuning.js';
 import { bindingOptions, createPluginSettings } from './lib/plugin-settings.js';
@@ -104,12 +105,17 @@ export function apply(ctx, config = {}) {
     return ()=>{if(storedHost===host) storedHost=undefined;};
   });
   ctx.inject?.(['agents','sessions','llm'],host=>{
+    const diary=createDailyDiary({host,binding,facade,stateDir:paths.stateDir,tuning:settings.tuning,
+      role:config.autonomy?.roleCore,readOnly:config.readOnlyTools===true,stored:()=>storedHost,
+      busy:()=>worker.busy(),trace});
     const worker=createSolitude({host,binding,stored:()=>storedHost,autonomy:facade.autonomy,config:config.autonomy,
-      readOnly:config.readOnlyTools===true,trace});
+      readOnly:config.readOnlyTools===true,diary,trace});
     solitude=worker;
     host.on('session/event',worker.activity);
+    host.on('session/event',diary.activity);
     const stop=worker.start();
-    return ()=>{stop();if(solitude===worker) solitude=undefined;};
+    const stopDiary=diary.start();
+    return ()=>{stopDiary();stop();if(solitude===worker) solitude=undefined;};
   });
   watchBoundAgent(ctx,binding,async ({agent} = {}) => {
     const allow = binding.authorize(agent);
@@ -133,19 +139,21 @@ export function apply(ctx, config = {}) {
     try {
       const owner = settings.owner;
       const holidaysFile = path.join(paths.stateDir, 'holidays.json');
-      const build = (now, settings) => composeSelfInject({
-        parts: settings?.parts,
+      const build = (now, current) => composeSelfInject({
+        parts: current?.parts,
+        promiseMode: settings.tuning().values.promiseMode,
+        readOnly: config.readOnlyTools === true,
         now,
         facade,
         who: owner(),
         holidaysFile,
         log,
       });
-      const buildTurn = (now, {parts}) => {
+      const buildTurn = (now, {parts}, messages) => {
         const partsParam = parts.length === SELF_INJECT_PARTS.length ? 'all' : parts.join(',');
         const readOnly = config.readOnlyTools === true;
         const plan = buildInjectionPlan({facade, paths, who:owner(), now, partsParam,
-          readOnly, values:settings.tuning().values, native:true});
+          readOnly, values:settings.tuning().values, native:true, messages});
         return {...plan, selfContext:recentContext(facade, partsParam, readOnly)};
       };
       return wireSelfInject(ctx, { binding, trace, file: selfInjectFile, config: config?.selfInject ?? {}, build, buildTurn }, facade, log);

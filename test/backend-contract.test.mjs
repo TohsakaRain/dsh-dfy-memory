@@ -26,10 +26,10 @@ function tools(readOnlyTools,facade={},trace){
   return specs;
 }
 
-// 76d2cfc 的 DSH 可见定义，包含顺序、描述、参数和输出 schema，不含执行函数。
+// DSH 可见定义，包含顺序、描述、参数和输出 schema，不含执行函数。
 for(const [readOnly,count,sha] of [
-  [false,49,'9ed874339be0e835e113d8b03ec891ce694c9dd480df3ece9b38d4d869fecded'],
-  [true,17,'97ec44c80f933fdbe79257b1254589eb28eb5591750b015ba70bc22bbfd5ba9e'],
+  [false,49,'5ee1ceb76cafd961d1f0d5465b22bd3cdc51063a196db171b694a26852414ae3'],
+  [true,17,'7bb1a2ac3f902b2e41a19164cddb1fdd5d363f61d750ec2b2bfa8e39c0cdf838'],
 ]){
   test('unchanged tool definitions, readOnly='+readOnly,()=>{
     const specs=tools(readOnly);
