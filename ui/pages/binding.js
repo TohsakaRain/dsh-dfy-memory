@@ -1,6 +1,7 @@
 import { React, h } from '../react.js';
 import { icon } from '../components/icon.js';
 import { S } from '../styles/theme.js';
+import { ChatModel } from './chat-model.js';
 
 export function Binding({initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection}) {
   const [binding,setBinding]=React.useState(initial);
@@ -46,6 +47,7 @@ export function Binding({initial, jget, jpost, busy, setBusy, setErr, flash, inv
       binding.bound?h('button',{style:S.btn,disabled:busy,onClick:()=>{setRemoving(!removing);setChoosing(false);}},removing?'取消解绑':'解除绑定'):null),
     ),
     h('div',{className:'dfy-bridge',style:linked?S.ok:S.meta},'QQ 桥接映射 · '+(linked?'对应当前会话':binding.bridgeId?'对应其他会话':'未确认')),
+    binding.bound && !choosing && !removing ? h(ChatModel,{key:binding.revision,binding,jget,jpost,busy,setBusy}) : null,
     removing?h('div',{style:S.box},
       h('p',{style:S.warn},'解除后立即撤销记忆权限，保留记忆文件和聊天历史。'),
       h('button',{style:S.btn,disabled:busy,onClick:()=>bind(null)},'确认解绑')):null,

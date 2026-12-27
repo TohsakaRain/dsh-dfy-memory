@@ -52,6 +52,11 @@ export function apply(ctx, config = {}) {
   const trace=createRuntimeLog(path.join(paths.stateDir,'logs'),'memory',config.runtimeLog,log);
   // 可选宿主服务。只读取会话摘要，不恢复 Agent，不读取消息。
   let sessionDirectory;
+  let modelHost;
+  ctx.inject?.(['sessionController','agents','llm','workspaceRegistry'],host=>{
+    modelHost=host;
+    return ()=>{if(modelHost===host) modelHost=undefined;};
+  });
   ctx.inject?.(['sessionController','workspaceRegistry','sessionQuery'], host => {
     const archived = () => new Set(host.workspaceRegistry.archivedSessionIds);
     const revokeArchived = (ids = archived()) => {
@@ -190,6 +195,7 @@ export function apply(ctx, config = {}) {
       const hub = {
         trace,readOnly:config.readOnlyTools===true,
         listSessions: () => sessionDirectory?.(),
+        modelHost: () => modelHost,
         panelAdmission: (req, peer) => {
           // 新版 DSH 在路由分发前认证，并把身份作为第三个参数传给 handler。
           if (peer !== undefined) {

@@ -20,6 +20,7 @@ const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(System
 Object.assign(env,{HOME:tmp,USERPROFILE:tmp,APPDATA:tmp,LOCALAPPDATA:tmp,DSH_HOME:home,
   DFY_BINDING_FILE:path.join(tmp,'binding.json'),DFY_PERSONA_ID:'default'});
 const standalone=process.argv.includes('--standalone');
+const a1=process.argv.includes('--a1');
 if(standalone){delete env.DFY_BINDING_FILE;delete env.DFY_PERSONA_ID}
 const settingsToken=randomUUID();
 const opts={cwd:tmp,env,windowsHide:true};
@@ -38,6 +39,15 @@ try{
     const dest=path.join(profile,'node_modules',name);
     fs.mkdirSync(dest,{recursive:true});
     for(const f of files) fs.cpSync(path.join(src,f),path.join(dest,f),{recursive:true});
+    if(a1 && name==='dsh-dfy-memory'){
+      const entry=path.join(dest,'index.js'), client=path.join(dest,'client.js');
+      const {probe,observe}=await import('./verify-chat-profile.mjs');
+      fs.writeFileSync(entry,"import {createChatAnalysis} from './lib/chat-sources.js';\nimport {openChatJournal} from './lib/chat-journal.js';\n"+
+        fs.readFileSync(entry,'utf8').replace('const hub = {',marker=>marker+
+          '\n chatOrigin: ('+probe.toString()+')(ctx,config,binding,createChatAnalysis),'));
+      fs.writeFileSync(client,fs.readFileSync(client,'utf8').replace('apply(ctx) {',
+        marker=>marker+'\n('+observe.toString()+')(ctx);'));
+    }
     if(name==='dsh-dfy-memory' && (process.argv.includes('--m0')||process.argv.includes('--stored'))){
       const script=process.argv.includes('--stored')?'verify-stored-route.mjs':'m0-session.mjs';
       const entry=path.join(dest,'index.js');
@@ -254,14 +264,22 @@ try{
     await logSearch.fill('');
     const panel=await page.locator('body').innerText();
     for(const value of [binding.grant,settingsToken,'勾勒天际线']) assert.ok(!panel.includes(value));
+    if(a1){
+      const {verify}=await import('./verify-chat-profile.mjs');
+      await verify({page,host,memory,config,unwrap,link});
+    }
     unwrap(await host.workspace.archiveSession({sessionId:'session-fixture-A',stopActivity:true}),'archive');
     assert.equal(JSON.parse(fs.readFileSync(env.DFY_BINDING_FILE,'utf8')).chatSessionId,null);
-    await button('刷新会话').click();
-    await text('未绑定').waitFor();
+    if(a1) assert.equal((await checkBinding()).bound,false);
+    else {
+      await button('刷新会话').click();
+      await text('未绑定').waitFor();
+    }
     assert.equal(block.ok,true);
     assert.equal((await fetchBlock()).reason,'http-403');
     if(link) {
       assert.equal(await link.sync(memory,false),null);
+      if(a1) await assert.rejects(link.registerPrompt(memory,randomUUID()));
       console.log('QQ link OK: authenticated sync, contact policy and revocation');
     }
     console.log('Profile UI OK: bound, requested, simulated proposal saved, traces paired, revoked');

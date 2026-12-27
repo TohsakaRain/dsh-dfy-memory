@@ -17,6 +17,9 @@ export function mockPanel(){
       ...Array.from({length:18},(_,i)=>({id:`note-${i}`,title:`候车室随笔 ${i+1}`,createdAt:1698000000000-i*86400000}))]};
   const rows=Array.from({length:21},(_,i)=>({ts:1700000000000-i,event:'tool',result:i?'ok':'error',component:'memory',traceId:'preview-'+i}));
   const data={
+    'chat-model':{selected:{provider:'demo',model:'first'},options:[
+      {provider:'demo',providerName:'示例',model:'first',name:'普通模型',efforts:[]},
+      {provider:'demo',providerName:'示例',model:'second',name:'推理模型',efforts:[{id:'high',name:'高'}]}]},
     binding,paths,tuning,'self-inject':injection,'autonomy/status':activity,
     state:{memory:{total:47,core:14,important:33},mood:{tone:'轻松',effective:7,hours:2},promises:{total:2},diary:{todaySections:3,lastDate:'2026-12-26'},works:{total:12,drafts:3,versions:6,projects:2},mail:{total:8,unread:2},
       snapshot:{multi:true,energy:.6,maxBody:1200,feelings:[{type:'curiosity',name:'好奇',weight:.4,cause:'虚构的车站'}]}},
@@ -35,6 +38,9 @@ export function mockPanel(){
         binding.id=body.chatSessionId;
         binding.bound=!!binding.id;
         binding.revision++;
+        Object.assign(data['chat-model'],{revision:binding.revision,sessionId:binding.id});
+      }else if(key==='chat-model'){
+        data[key].selected={provider:body.provider,model:body.model,reasoningEffort:body.reasoningEffort};
       }else if(key==='paths')paths.dataRoot=body.dataRoot;
       else if(key==='open')return response({});
       else if(key==='tuning'){
