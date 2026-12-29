@@ -21,14 +21,16 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-scope-'));
 const server=http.createServer();
 const ctx=new Context();
 const active=new Map();
-const bridge=process.env.TEST_QQ_BRIDGE;
+const personal=process.argv.includes('--personal');
+const bridge=personal ? null : process.env.TEST_QQ_BRIDGE;
 let plugin;
 try {
   const cfg={dataRoot:path.join(dir,'data'),bridgeConfig:path.join(dir,'config.json'),
     bindingFile:path.join(dir,'binding.json'),emotionMode:'multi',selfInject:{enabled:true}};
   process.env.DFY_BINDING_FILE=cfg.bindingFile;
   process.env.DFY_SETTINGS_TOKEN=randomUUID();
-  fs.writeFileSync(cfg.bridgeConfig,JSON.stringify({memory:{dir:path.join(cfg.dataRoot,'memory')},
+  if (personal) {cfg.bridgeConfig=false;cfg.selfInject.enabled=false;}
+  else fs.writeFileSync(cfg.bridgeConfig,JSON.stringify({memory:{dir:path.join(cfg.dataRoot,'memory')},
     security:{toolAllow:{memorySource:'new',safePrefixes:['dfy_']}}}));
   const presets=path.join(dir,'plugins','qq-agent-presets');
   if (bridge) {
@@ -69,7 +71,7 @@ try {
   assert.equal(ctx.sessions.get(prepared),undefined);
   assert.equal(ctx.agents.get(prepared),undefined);
   // Feed real DSH message envelopes and the paired serializer to the passive-wait tracker.
-  {
+  if (!personal) {
     const {trackWait}=await import('../lib/solitude-wait.js');
     const {createAssistantMessage,createToolResultMessage}=requireDSH('@deepseek-ai/dsh-llm');
     const serialize=bridge?(await import(pathToFileURL(path.join(bridge,'src','qq-model-view.js')))).serializeModelData:JSON.stringify;
@@ -113,7 +115,7 @@ try {
     assert.equal(r.status,200);
     revision++;
   }
-  async function start(id,preset='qq-chat-v2'){
+  async function start(id,preset=personal?'default':'qq-chat-v2'){
     const a={id,session:{id,header:{agentPreset:preset,cwd:dir}}};
     const scope=createScope(ctx,a);
     a.ctx=scope.ctx;
@@ -152,9 +154,73 @@ try {
   await bind('session-'+ 'a'.repeat(32));
   const a=await start('session-'+ 'a'.repeat(32));
   const reflect=await start('reflect','dfy-reflect');
-  await verify(a,49);
+  await verify(a,53);
   await verify(office,0);
   await verify(reflect,0);
+  if (personal) {
+    const config=await fetch('http://127.0.0.1:'+server.address().port+'/api/dfy-memory/config',
+      {headers:{'x-dfy-settings':process.env.DFY_SETTINGS_TOKEN}});
+    assert.equal((await config.json()).bridgeConfigFound,false);
+    const {exercisePersonalTools}=await import('./verify-personal.mjs');
+    const id=await exercisePersonalTools({call,a,office,reflect,dir,ctx});
+    const {createBinding}=await import('../lib/session-binding.js');
+    const role=memory.createMemoryFacade(memory.resolvePaths(cfg),{binding:createBinding(cfg)}).role;
+    const version=role.panel({action:'read'}).version;
+    const created=role.panel({action:'create',name:'fixture',version,
+      sections:[{title:'fixed',editable:false,text:'protected'},{title:'self',editable:true,text:'original'}]});
+    assert.ok(created.ok,created.error);
+    for(const agent of [office,reflect])assert.ok((await call(agent,'dfy_role_read',{})).isError);
+    const active=(await call(a,'dfy_role_read',{})).value;
+    const section=active.card.sections[1].id;
+    const written=(await call(a,'dfy_role_write',{version:active.version,section,text:'fixture '.repeat(10)})).value;
+    assert.ok(written.ok,written.error);
+    const compare={version:written.version,revision:1};
+    assert.equal((await call(a,'dfy_role_diff',compare)).value.changes.length,1);
+    assert.equal((await call(a,'dfy_role_write',{...compare,section})).value.card.sections[1].text,'original');
+    const roleStep=async(agent,turn)=>{
+      const messages=[{role:'user',source:{kind:'user',rpcId:randomUUID()},content:[{type:'text',text:'fixture'}]}];
+      return (await agentEvents(agent.ctx,agent).waterfall('agent/pre-step',
+        {turn,step:1,messages,signal:new AbortController().signal},async()=>({kind:'enter',messages}))).messages;
+    };
+    assert.equal((await roleStep(a,1)).length,1);
+    assert.ok(role.panel({action:'injection',enabled:true,version:role.panel({action:'read'}).version}).ok);
+    assert.match((await roleStep(a,2))[0].content[0].text,/protected/);
+    const excerpt='selected fixture '.repeat(5).trim();
+    const draft=(await call(a,'dfy_personal_save',{category:'cards',title:'draft',text:'hidden\n'+excerpt})).value.item;
+    const currentRole=(await call(a,'dfy_role_read',{})).value;
+    const publication={version:currentRole.version,section,publish:{
+      cardId:currentRole.card.id,id:draft.id,version:draft.version,excerpt,images:[]}};
+    const preview=(await call(a,'dfy_role_diff',publication)).value;
+    assert.equal(preview.after,excerpt);
+    const published=(await call(a,'dfy_role_write',{...publication,proof:preview.proof})).value;
+    assert.equal(published.card.sections[1].published.source.version,1);
+    const visible=(await roleStep(a,3))[0].content[0].text;
+    assert.ok(visible.includes(excerpt)&&!visible.includes('hidden'));
+    assert.ok(role.panel({action:'restoreCard',version:published.version,revision:1}).ok);
+    for(const other of [office,reflect])assert.equal((await roleStep(other,2)).length,1);
+    await bind('replacement');
+    assert.equal((await roleStep(a,3)).length,1);
+    assert.equal((await call(a,'dfy_role_read',{})).isError,true);
+    await verify(a,0);
+    assert.equal((await call(a,'dfy_personal_read',{id})).isError,true);
+    const next=await start('replacement');
+    await verify(next,53);
+    assert.match((await roleStep(next,1))[0].content[0].text,/original/);
+    await plugin.dispose();
+    await verify(next,0);
+    plugin=ctx.plugin(memory,{...cfg,readOnlyTools:true});
+    await plugin;
+    await verify(next,19);
+    const read=await call(next,'dfy_personal_read',{id});
+    assert.equal(read.value.text,'fixture-private-1');
+    assert.equal((await call(next,'dfy_personal_list',{id})).value.total,3);
+    for (const name of ['dfy_personal_manage','dfy_personal_save']) assert.equal((await call(next,name,{})).isError,true);
+    await bind(null);
+    await verify(next,0);
+    assert.equal(fs.existsSync(path.join(dir,'config.json')),false);
+    assert.equal(fs.existsSync(path.join(dir,'plugins')),false);
+    console.log('P1 standalone DSH tools OK: four categories, versions, rebind, reload, read-only and revocation');
+  } else {
   if(bridge){
     assert.equal(ctx.tools.get('pwsh',a),undefined);
     assert.ok(ctx.tools.get('mcp__snowluma__qq_send_message',a));
@@ -235,7 +301,7 @@ try {
   assert.doesNotMatch((await proposal(a,4)).messages[0].content[0].text,/虚构灯塔测试/);
   await setDelivery('snapshot');
   assert.match((await bridgePlan()).full,/虚构灯塔测试/);
-  await verify(a,49);
+  await verify(a,53);
   await setDelivery('turn');
   await bind('chat-B');
   assert.equal((await proposal(a,5)).messages.length,1);
@@ -250,13 +316,13 @@ try {
   assert.equal(entered.messages.length,1);
   assert.equal((await bridgePlan()).full,'');
   await setDelivery('snapshot');
-  await verify(b,49);
+  await verify(b,53);
   await verify(office,0);
   await bind(null);
   await verify(b,0);
   await bind('chat-C');
   const c=await start('chat-C');
-  await verify(c,49);
+  await verify(c,53);
   // Reload the plugin without recreating the bound agent or announcing it again.
   const diary=agent=>call(agent,'dfy_diary_write',{text:'虚构日记：窗台上的蓝色纸船。',date:'2026-01-02'});
   await plugin.dispose();
@@ -264,7 +330,7 @@ try {
   assert.equal((await diary(c)).isError,true);
   plugin=ctx.plugin(memory,cfg);
   await plugin;
-  await verify(c,49);
+  await verify(c,53);
   await verify(office,0);
   await verify(reflect,0);
   assert.equal((await diary(office)).isError,true);
@@ -278,13 +344,14 @@ try {
   await plugin.dispose();
   plugin=ctx.plugin(memory,{...cfg,readOnlyTools:true});
   await plugin;
-  await verify(c,17);
+  await verify(c,19);
   assert.equal((await diary(c)).isError,true);
   await verify(office,0);
   await verify(reflect,0);
   await active.get(c)();
   assert.equal(schemas(c).filter(t=>t.name.startsWith('dfy_')).length,0);
-  console.log('DSH scope OK: 49 chat, 0 office, 0 reflect, 0 global. Rebind, unbind and dispose OK. Bridge guard:',!!bridge);
+  console.log('DSH scope OK: 53 chat, 0 office, 0 reflect, 0 global. Rebind, unbind and dispose OK. Bridge guard:',!!bridge);
+  }
 } finally {
   for (const close of [...active.values()]) await close();
   plugin?.dispose();

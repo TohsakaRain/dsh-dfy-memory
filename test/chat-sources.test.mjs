@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import {pathToFileURL} from 'node:url';
 import {createBinding} from '../lib/session-binding.js';
 import {createChatAnalysis} from '../lib/chat-sources.js';
+import {listenChat} from '../lib/chat-listener.js';
 import {openChatJournal} from '../lib/chat-journal.js';
 import {dayOf} from '../lib/chatlog.js';
 
@@ -18,7 +19,7 @@ function fixture(t) {
   binding.change('chat', 0);
   const {grant, revision, boundAt} = binding.read();
   const events = [];
-  const agent = {id:'chat', session:{id:'chat',get seq(){return events.length;},snapshotEvents:(from=0) => events.slice(from)}};
+  const agent = {id:'chat', session:{id:'chat',get seq(){return events.length;},snapshotEvents:(from=0,to) => events.slice(from,to)}};
   const analysis = createChatAnalysis({binding, agent});
   const proof = (requestId, origin = 'dsh-direct') => ({grant, revision, sessionId:'chat', requestId, origin});
   const mark = (...args) => assert.equal(analysis.register(proof(...args)), true);
@@ -50,6 +51,63 @@ function fixture(t) {
   return {dir,binding, agent, analysis, proof, mark, events, emit, start, user, answer, next, end};
 }
 
+test('A2 auto capture survives a cold agent, failed flush, reload and A-B-A rotation',t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const {dir,binding,agent,events,start,user,answer,end,proof}=fixture(t);
+  const file=path.join(dir,'auto.sqlite');
+  const handlers=new Map();
+  let live,fail=true;
+  const host={agents:{get:id=>id===live?.id?live:undefined},on:(name,fn)=>handlers.set(name,fn)};
+  const snapshot=agent.session.snapshotEvents;
+  agent.session.snapshotEvents=from=>{
+    if(fail){fail=false;throw Error('transient');}
+    return snapshot(from);
+  };
+  function rows(){
+    const db=openChatJournal({binding,agent,file});
+    try{return db.day(dayOf(events[0].time)).map(r=>r.text);}
+    finally{db.close();}
+  }
+  let worker=listenChat({host,binding,file});
+  t.after(()=>worker.stop());
+  assert.equal(worker.register(proof('one')),true);
+  live=agent;
+  start();user('one','hello');
+  handlers.get('agent/created')({agent});
+  t.mock.timers.tick(1);
+  assert.deepEqual(rows(),[]);
+  t.mock.timers.tick(300);
+  assert.deepEqual(rows(),['hello']);
+  worker.stop();
+  answer('world');end();
+  assert.equal(worker.register(proof('two')),false);
+  worker=listenChat({host,binding,file});
+  assert.deepEqual(rows(),['hello','world']);
+  start();user('stale','old');answer('old answer');end();
+  handlers.get('session/event')(agent.session,events.at(-1));
+  binding.change('other',1);
+  binding.change('chat',2);
+  assert.equal(worker.register(proof('stale')),false);
+  const {grant,revision,boundAt}=binding.read();
+  const register=id=>worker.register({...proof(id),grant,revision});
+  assert.ok(register('stale'));
+  t.mock.timers.tick(1);
+  assert.deepEqual(rows(),[]);
+  const n=events.length;
+  start();user('latest','fresh');answer('fresh answer');end();
+  for(const e of events.slice(n))e.time=boundAt;
+  handlers.get('session/event')(agent.session,events.at(-1));
+  t.mock.timers.tick(1);
+  assert.deepEqual(rows(),[]);
+  assert.ok(register('latest'));
+  // Disposal wins the race against the queued late-evidence flush.
+  live=undefined;
+  handlers.get('agent/disposed')({agent});
+  assert.deepEqual(rows(),['fresh','fresh answer']);
+  binding.change(null,3);
+  assert.equal(register('latest'),false);
+});
+
 function journalFixture(t){
   let db;
   t.after(()=>db?.close());
@@ -62,6 +120,53 @@ function journalFixture(t){
   };
   return {...f,open,file};
 }
+
+test('A2 batches a long turn, preserves the answer across a boundary and replays late evidence',t=>{
+  const f=journalFixture(t);
+  let db=f.open();
+  const spans=[];
+  f.agent.session.snapshotEvents=(from,to)=>{
+    spans.push([from,to]);
+    assert.ok(to-from<=1024);
+    return f.events.slice(from,to);
+  };
+  f.start();f.user('late','before');
+  while(f.events.length<2047)f.emit('fixture',{});
+  f.answer('after');f.end();
+  assert.equal(db.flush().more,true);
+  assert.equal(db.flush().more,true);
+  assert.ok(db.register(f.proof('late')));
+  assert.equal(db.flush().inserted,1);
+  assert.equal(db.flush().pos,0);
+  assert.equal(db.flush().inserted,1);
+  assert.deepEqual(spans,[[0,1024],[1024,2048],[0,1024],[1024,2048],[2048,2050]]);
+  db=f.open();
+  assert.equal(db.flush().inserted,0);
+  assert.equal(db.flush().pos,f.events.length);
+});
+
+test('A2 listener schedules remaining batches and cancels old work on unbind',t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const f=fixture(t);
+  for(let i=0;i<2300;i++)f.emit('fixture',{});
+  const reads=[];
+  f.agent.session.snapshotEvents=(from,to)=>{
+    reads.push(from);
+    return f.events.slice(from,to);
+  };
+  const handlers={};
+  const host={agents:{get:()=>f.agent},on:(name,fn)=>{handlers[name]=fn;}};
+  const worker=listenChat({host,binding:f.binding,file:path.join(f.dir,'auto.sqlite')});
+  t.after(()=>worker.stop());
+  assert.deepEqual(reads,[0]);
+  t.mock.timers.tick(5);
+  assert.deepEqual(reads,[0,1024,2048]);
+  f.start();f.user('retired','ignored');
+  handlers['session/event'](f.agent.session,f.events.at(-1));
+  f.binding.change(null,1);
+  t.mock.timers.tick(5);
+  assert.equal(reads.length,3);
+});
 
 test('A2 stores same-day direct text across restart and resumes at open turn',t=>{
   const {open,start,user,answer,end,proof,events}=journalFixture(t);
@@ -158,6 +263,34 @@ test('A2 split across midnight, then replace the binding without rescanning or l
   }finally{next.close();}
 });
 
+test('A2 day removal survives late replay, preserves new input and rejects revoked handles',t=>{
+  const f=journalFixture(t);
+  let db=f.open();
+  const time=f.binding.read().boundAt;
+  const day=dayOf(time);
+  function add(request){
+    const offset=f.events.length;
+    f.start();f.user(request,request);f.answer('answer');f.end();
+    for(const e of f.events.slice(offset))e.time=time;
+  }
+  add('late');add('known');
+  db.register(f.proof('known'));
+  assert.equal(db.flush().inserted,2);
+  assert.throws(()=>db.removeDay('2026-02-31'),/Invalid/);
+  assert.equal(db.removeDay(day),2);
+  assert.equal(db.removeDay(day),0);
+  db=f.open();
+  assert.ok(db.register(f.proof('late')));
+  assert.equal(db.flush().inserted,0);
+  assert.deepEqual(db.day(day),[]);
+  add('new');
+  assert.ok(db.register(f.proof('new')));
+  assert.equal(db.flush().inserted,2);
+  assert.deepEqual(db.day(day).map(row=>row.text),['new','answer']);
+  f.binding.change(null,1);
+  assert.equal(db.removeDay(day),null);
+});
+
 test('A2 reads only the new suffix, rejects truncated history and keeps prior progress',t=>{
   const f=journalFixture(t);
   const db=f.open();
@@ -170,6 +303,20 @@ test('A2 reads only the new suffix, rejects truncated history and keeps prior pr
   assert.equal(db.flush().inserted,2);
   f.events.length=0;
   assert.throws(()=>db.flush(),/truncated/);
+});
+
+test('P1 private arguments and tool results stay out of the direct transcript', t => {
+  const f=fixture(t);
+  f.mark('direct');
+  f.start();
+  f.user('direct','question');
+  f.answer('working',false,[{type:'tool-call',name:'dfy_personal_read'}]);
+  f.emit('tool/call',{name:'dfy_personal_read',callId:'read',arguments:'private metadata'});
+  f.emit('tool/result',{message:{toolCallId:'read',content:[{type:'text',text:'private body'}]}});
+  f.next();
+  f.answer('reply');
+  f.end();
+  assert.deepEqual(f.analysis.inspect().candidates.map(e=>e.text),['question','reply']);
 });
 
 test('mixed turns require independent evidence, even with a snapshot or timezone', t => {
@@ -337,6 +484,7 @@ test('installed DSH client, Session and V4 codec preserve request and message id
     session.append('assistant/message',{turn:1,step:1,message:reply},{surfaceOp:'append'});
     session.append('step/end',{turn:1,step:1});
     session.append('turn/end',{turn:1,reason:{kind:'completed'}});
+    assert.deepEqual(session.snapshotEvents(2,4).map(e=>e.seq),[2,3]);
     const rows = session.snapshotEvents().map(event=>sessionFormatCatalog.encodeCurrentEvent(event));
     const replay = {id:'chat',snapshotEvents:()=>JSON.parse(JSON.stringify(rows))};
     for (const source of [session,replay]) {

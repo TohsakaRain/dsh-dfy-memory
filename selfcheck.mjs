@@ -150,10 +150,15 @@ ok(dp.derived.context === path.join(dp.dataRoot, 'context'), 'context 也在派�
 ok(dp.derived.archive === path.join(dp.dataRoot, 'archive'), 'archive 也在派生列表里');
 ok(describePaths({}).source === 'default', '没配时 source = default', describePaths({}).source);
 
-ok(relateDirs('D:\\a', 'D:\\a') === 'same', 'relateDirs：同一个目录');
-ok(relateDirs('D:\\a', 'D:\\a\\b') === 'inside', 'relateDirs：子在父里面');
-ok(relateDirs('D:\\a\\b', 'D:\\a') === 'contains', 'relateDirs：父在子外面');
-ok(relateDirs('D:\\a', 'D:\\b') === 'other', 'relateDirs：互不相干');
+for (const [from, to, expected, label] of [
+  [tmp, tmp, 'same', '同一个目录'],
+  [tmp, paths.memoryDir, 'inside', '子在父里面'],
+  [paths.memoryDir, tmp, 'contains', '父在子外面'],
+  [paths.memoryDir, paths.diaryDir, 'other', '互不相干'],
+]) {
+  const actual = relateDirs(from, to);
+  ok(actual === expected, 'relateDirs：' + label, actual === expected ? '' : '预期 ' + expected + '，实际 ' + actual);
+}
 
 const pr1 = probeDataRoot(tmp);
 ok(pr1.exists && pr1.isDir && pr1.writable, '体检：临时目录存在且可写');
@@ -316,7 +321,7 @@ const toolCtx = {
 };
 const {registerTools: registerFixtureTools}=await import('./index.js');
 registerFixtureTools(toolCtx,f);
-ok(reg.size === 49 && reg.has('dfy_intention'), '注册 49 个工具，含 dfy_intention', `实际 ${reg.size}`);
+ok(reg.size === 53 && reg.has('dfy_intention'), '注册 53 个工具，含 dfy_intention', `实际 ${reg.size}`);
 const missing = EXPECTED.filter((n) => !reg.has(n));
 ok(missing.length === 0, '24 个名字齐全', missing.length ? `缺 ${missing.join(',')}` : '');
 ok([...reg.values()].every((t) => typeof t.output?.render === 'function'), '每个都有 output.render');
@@ -1970,8 +1975,8 @@ console.log('\n[1129] 角色卡三件套 / 压缩提醒 / 未完成事项 / 时�
   registerTools(full.ctx, facadeProxy, () => {}, {});
   const ro = mkCtx();
   registerTools(ro.ctx, facadeProxy, () => {}, { readOnlyTools: true });
-  ok(full.reg.size === 49, '只读模式：正常模式 49 个', `实际 ${full.reg.size}`);
-  ok(ro.reg.size === 17, '只读模式：过滤后 17 个', `实际 ${ro.reg.size}`);
+  ok(full.reg.size === 53, '只读模式：正常模式 53 个', `实际 ${full.reg.size}`);
+  ok(ro.reg.size === 19, '只读模式：过滤后 19 个', `实际 ${ro.reg.size}`);
   const leak = [...ro.reg.keys()].filter((n) => /write|save|forget|update|touch|close|pause|move|finalize|send|drop|settle|summarize/.test(n));
   ok(leak.length === 0, '只读模式：没有写工具漏进来', leak.join(','));
   ok(ro.reg.has('dfy_timeline') && ro.reg.has('dfy_role_read') && ro.reg.has('dfy_task_list'), '只读模式：只读工具都在');

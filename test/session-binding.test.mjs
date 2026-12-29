@@ -47,7 +47,7 @@ test('agent-local registration, execution and prompt isolation including A → B
     return {tools,agent,text:()=>sections.map(s=>s.text()).join('')};
   }
   const a=create('chat-A'),x=create('office-X');
-  assert.equal(a.tools.size,49);
+  assert.equal(a.tools.size,53);
   assert.ok(a.text().length);
   assert.equal(x.tools.size,0);
   assert.equal(x.text(),'');
@@ -96,7 +96,7 @@ test('bound read-only agent keeps the runtime reader set and cannot create inten
   apply({on:(name,fn)=>listeners.push(fn)}, {...config,readOnlyTools:true});
   const agent={id:'chat-A',ctx:{tools:{register:spec=>names.push(spec.name)}}};
   listeners.forEach(fn=>fn({agent}));
-  assert.equal(names.length,17);
+  assert.equal(names.length,19);
   for(const name of ['dfy_role_read','dfy_timeline','dfy_task_list']) assert.ok(names.includes(name));
   for(const name of ['dfy_role_write','dfy_intention','dfy_task_pause']) assert.ok(!names.includes(name));
 });

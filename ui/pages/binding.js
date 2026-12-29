@@ -23,6 +23,7 @@ export function Binding({initial, jget, jpost, busy, setBusy, setErr, flash, inv
     setBusy(true);
     try {
       const next=await jpost('/binding',{chatSessionId:id,revision:binding.revision});
+      window.dispatchEvent(new Event('dfy-binding-change'));
       setBinding(next);setChoosing(false);setRemoving(false);setQuery('');setSessionId('');setErr('');invalidateInjection();
       flash(id?'已绑定，重新加载该会话让工具生效':'已撤销会话访问');
     } catch(e){setErr(String(e.message));}

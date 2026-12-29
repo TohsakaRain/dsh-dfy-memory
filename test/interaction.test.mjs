@@ -24,7 +24,7 @@ const kept={who:'A',type:'kept_promise'};
 for(const mode of ['legacy','multi']){
   test(mode+' only explicit interaction moves one existing relationship',async t=>{
     const {call,read,specs}=fixture(t,mode);
-    assert.equal(Object.keys(specs).length,49);
+    assert.equal(Object.keys(specs).length,53);
     const b=read('B'), a=read('A');
     await call('mood',{score:1,cause:'下雨'});
     assert.deepEqual(read('A'),a);

@@ -1,5 +1,6 @@
 import { React, h } from '../react.js';
 import { S } from '../styles/theme.js';
+import { PersonalImport } from './personal-import.js';
 
 const SOURCE_LABEL = {
   env: '环境变量 DFY_DATA_DIR（压过所有设置）',
@@ -133,6 +134,7 @@ export function useDirectory({jget, jpost, busy, setBusy, setErr, setMsg, flash}
       ['日记', derived.diary],
       ['心情·承诺', derived.state],
       ['作品库', derived.works],
+      ['个人档案库', derived.personal],
       ['信箱', derived.mailbox],
       ['对话窗口', derived.context],
       ['归档', derived.archive],
@@ -219,7 +221,9 @@ export function useDirectory({jget, jpost, busy, setBusy, setErr, setMsg, flash}
             ? h('div', { style: { marginTop: 4 } }, browse.dirs.map((d) => h('button', {
               key: d, style: S.dirItem, disabled: busy, onClick: () => navTo(joinPath(browse.path, d)),
             }, `${d}\\`)))
-            : h('div', { style: S.meta }, '（没有子目录）')) : null));
+            : h('div', { style: S.meta }, '（没有子目录）')) : null),
+      h(PersonalImport, {key:info?.dataRoot,jpost,disabled:busy,
+        open:derived.personal && curProbe?.subdirs?.persona ? ()=>openDir(derived.personal) : null}));
   };
 
   return {openDir, renderDir};

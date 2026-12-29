@@ -28,10 +28,10 @@ function tools(readOnlyTools,facade={},trace){
 
 // DSH 可见定义，包含顺序、描述、参数和输出 schema，不含执行函数。
 for(const [readOnly,count,sha] of [
-  [false,49,'5ee1ceb76cafd961d1f0d5465b22bd3cdc51063a196db171b694a26852414ae3'],
-  [true,17,'7bb1a2ac3f902b2e41a19164cddb1fdd5d363f61d750ec2b2bfa8e39c0cdf838'],
+  [false,53,'7ddb6a6284b152b2a8dc7d8e927583e53de96b4f0d446475166f83f60f7611b3'],
+  [true,19,'c7f1fd7bc8dad379c808a9af9363990ed83ff60f91dfccd5bb1fd6e95ced525f'],
 ]){
-  test('unchanged tool definitions, readOnly='+readOnly,()=>{
+  test('Six-category works tool definitions, readOnly='+readOnly,()=>{
     const specs=tools(readOnly);
     assert.equal(specs.length,count);
     assert.equal(new Set(specs.map(s=>s.name)).size,count);

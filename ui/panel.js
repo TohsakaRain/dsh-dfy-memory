@@ -1,10 +1,12 @@
 import { React, h } from './react.js';
+export { observeChat } from './chat-observer.js';
 import { icon } from './components/icon.js';
 import { S } from './styles/theme.js';
 import { settingsApi } from './api/settings.js';
 import { useOverview } from './use-overview.js';
 import { notices } from './components/notices.js';
 import { Binding } from './pages/binding.js';
+import { useRoles } from './pages/roles.js';
 import { Status } from './pages/status.js';
 import { About } from './pages/about.js';
 import { RuntimeLogs } from './pages/logs.js';
@@ -21,9 +23,10 @@ const TABS = [
   ['inject', '注入'],
   ['logs', '运行日志'],
   ['about', '介绍'],
+  ['roles', '角色卡'],
 ];
 
-const symbols = ['Activity','Moon','Folder','SlidersHorizontal','LogIn','Terminal','Info'];
+const symbols = ['Activity','Moon','Folder','SlidersHorizontal','LogIn','Terminal','Info','Folder'];
 
 function Header({connection, refresh, settings, busy}) {
   const status = {ready:'已连接',loading:'读取中',error:'读取失败'};
@@ -66,7 +69,9 @@ function Settings({jget,jpost,initial}) {
   const renderTuning = useTuning(shared);
   const {renderInject, invalidateInjection} = useInjection(shared);
 
+  const renderRoles=useRoles({...shared,busy,setBusy});
   const pages = {
+    roles:renderRoles,
     status: () => h(Status, {state}),
     autonomy: () => h(Activity, {jget, jpost}),
     logs: () => h(RuntimeLogs, {jget}),

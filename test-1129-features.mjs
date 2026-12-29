@@ -105,11 +105,11 @@ console.log('\n[D] 只读模式过滤');
 
   const full = mkCtx();
   registerTools(full.ctx, makeFacade(), () => {}, {});
-  ok(full.reg.size === 49, '正常模式注册 49 个', String(full.reg.size));
+  ok(full.reg.size === 53, '正常模式注册 53 个', String(full.reg.size));
 
   const ro = mkCtx();
   registerTools(ro.ctx, makeFacade(), () => {}, { readOnlyTools: true });
-  ok(ro.reg.size === 17, '只读模式注册 17 个', String(ro.reg.size));
+  ok(ro.reg.size === 19, '只读模式注册 19 个', String(ro.reg.size));
   const writers = [...ro.reg.keys()].filter((n) => /write|save|forget|update|touch|close|pause|move|finalize|send|drop|settle|summarize/.test(n));
   ok(writers.length === 0, '只读模式没有写工具', writers.join(','));
   ok(ro.reg.has('dfy_timeline') && ro.reg.has('dfy_role_read') && ro.reg.has('dfy_task_list'), '只读工具都在');

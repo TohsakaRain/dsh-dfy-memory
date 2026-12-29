@@ -52,6 +52,7 @@ var settings = (() => {
   // ui/panel.js
   var panel_exports = {};
   __export(panel_exports, {
+    observeChat: () => observeChat,
     renderPanel: () => renderPanel
   });
 
@@ -61,6 +62,187 @@ var settings = (() => {
   // ui/react.js
   var React = __require("react");
   var h = React.createElement;
+
+  // ui/api/settings.js
+  var API = "/api/dfy-memory/panel";
+  function chatOrigin(body, signal) {
+    return fetch(API + "/chat-origin", {
+      method: body ? "POST" : "GET",
+      signal,
+      redirect: "error",
+      cache: "no-store",
+      headers: { "x-dfy-panel": "settings", "content-type": "application/json" },
+      body: JSON.stringify(body)
+    });
+  }
+  var asJson = async (res) => {
+    if (res.ok) return res.json();
+    let detail = "";
+    try {
+      const body = await res.json();
+      detail = body?.error ? `：${body.error}` : "";
+    } catch {
+    }
+    const why = res.status === 404 ? "（端点没挂上）" : "";
+    throw new Error(`HTTP ${res.status}${why}${detail}`);
+  };
+  function settingsApi() {
+    const headers = { accept: "application/json", "x-dfy-panel": "settings" };
+    return {
+      jget: (p) => fetch(API + p, { headers, redirect: "error" }).then(asJson),
+      jpost: (p, body) => fetch(API + p, {
+        method: "POST",
+        redirect: "error",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(asJson)
+    };
+  }
+
+  // ui/chat-observer.js
+  function observeChat(ctx, request = chatOrigin, win = window) {
+    let active, stopped = false, refreshTimer, refreshing, delay = 500;
+    const key = "dfy.pendingOrigins.v1";
+    function save() {
+      try {
+        if (active?.queue.size) win.sessionStorage.setItem(key, JSON.stringify({
+          scope: active.scope,
+          ids: [...active.queue]
+        }));
+        else win.sessionStorage.removeItem(key);
+      } catch {
+      }
+    }
+    function detach() {
+      const old = active;
+      active = void 0;
+      old?.sending?.abort();
+      old?.offSession?.();
+      old?.offRetention?.();
+    }
+    function later(ms) {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refresh, ms);
+    }
+    function retry() {
+      later(delay);
+      delay = Math.min(3e4, delay * 2);
+    }
+    async function drain(a) {
+      if (active !== a || a.sending || a.waiting) return;
+      const controller = a.sending = new AbortController();
+      try {
+        for (const requestId of a.queue) {
+          const timeout = setTimeout(() => controller.abort(), 8e3);
+          try {
+            const { sessionId, revision, scope } = a;
+            const res = await request({ sessionId, revision, scope, requestId }, controller.signal);
+            if (active !== a) return;
+            if (![200, 400, 409].includes(res.status)) throw Error();
+            a.queue.delete(requestId);
+            save();
+            delay = 500;
+          } finally {
+            clearTimeout(timeout);
+          }
+        }
+      } catch {
+        if (active === a) {
+          a.waiting = true;
+          retry();
+        }
+      } finally {
+        a.sending = null;
+      }
+    }
+    function connect(a) {
+      if (active !== a) return;
+      const sessions = ctx.get("sessions");
+      if (sessions !== a.sessions) {
+        a.offRetention?.();
+        a.sessions = sessions;
+        a.offRetention = sessions?.retainInfo?.(a.sessionId)?.subscribe(() => connect(a));
+      }
+      const session = sessions?.binding?.(a.sessionId)?.session;
+      if (session === a.session) return;
+      a.offSession?.();
+      a.session = session;
+      a.offSession = void 0;
+      if (!session) return;
+      let seen = /* @__PURE__ */ new Set();
+      function capture() {
+        if (active !== a || session !== a.session) return;
+        const next = /* @__PURE__ */ new Set();
+        for (const { requestId, time } of session.getSnapshot().pendingSubmissions ?? []) {
+          if (!Number.isSafeInteger(time) || time < a.boundAt || !requestId) continue;
+          next.add(requestId);
+          if (!seen.has(requestId)) a.queue.add(requestId);
+        }
+        seen = next;
+        if (a.queue.size) {
+          save();
+          drain(a);
+        }
+      }
+      a.offSession = session.subscribe(capture);
+      capture();
+    }
+    async function refresh() {
+      if (stopped) return;
+      clearTimeout(refreshTimer);
+      refreshing?.abort();
+      const controller = refreshing = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8e3);
+      try {
+        const res = await request(void 0, controller.signal);
+        if (!res.ok) throw Error();
+        const info = await res.json();
+        if (stopped || refreshing !== controller) return;
+        if (!info.enabled || !info.scope) {
+          detach();
+          save();
+          if (info.enabled) later(3e4);
+          return;
+        }
+        if (active?.scope !== info.scope) {
+          detach();
+          const queue = /* @__PURE__ */ new Set();
+          try {
+            const stored = JSON.parse(win.sessionStorage.getItem(key));
+            if (stored?.scope === info.scope) for (const id of stored.ids) queue.add(id);
+          } catch {
+          }
+          active = { ...info, queue };
+          save();
+        }
+        active.waiting = false;
+        later(3e4);
+        connect(active);
+        drain(active);
+      } catch {
+        if (!stopped && refreshing === controller) retry();
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    function changed() {
+      detach();
+      refresh();
+    }
+    win.addEventListener("dfy-binding-change", changed);
+    win.addEventListener("online", refresh);
+    win.addEventListener("pageshow", refresh);
+    refresh();
+    return () => {
+      stopped = true;
+      win.removeEventListener("dfy-binding-change", changed);
+      win.removeEventListener("online", refresh);
+      win.removeEventListener("pageshow", refresh);
+      clearTimeout(refreshTimer);
+      refreshing?.abort();
+      detach();
+    };
+  }
 
   // ui/components/icon.js
   var icons = define_DFY_ICONS_default;
@@ -137,32 +319,6 @@ var settings = (() => {
   };
   var numberInput = { ...S.input, flex: "0 1 150px", width: 150 };
   var selectInput = { ...S.input, flex: "0 1 210px", width: 210 };
-
-  // ui/api/settings.js
-  var API = "/api/dfy-memory/panel";
-  var asJson = async (res) => {
-    if (res.ok) return res.json();
-    let detail = "";
-    try {
-      const body = await res.json();
-      detail = body?.error ? `：${body.error}` : "";
-    } catch {
-    }
-    const why = res.status === 404 ? "（端点没挂上）" : "";
-    throw new Error(`HTTP ${res.status}${why}${detail}`);
-  };
-  function settingsApi() {
-    const headers = { accept: "application/json", "x-dfy-panel": "settings" };
-    return {
-      jget: (p) => fetch(API + p, { headers, redirect: "error" }).then(asJson),
-      jpost: (p, body) => fetch(API + p, {
-        method: "POST",
-        redirect: "error",
-        headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify(body)
-      }).then(asJson)
-    };
-  }
 
   // ui/use-overview.js
   function useOverview({ jget, setErr }) {
@@ -310,6 +466,7 @@ var settings = (() => {
       setBusy(true);
       try {
         const next = await jpost("/binding", { chatSessionId: id, revision: binding.revision });
+        window.dispatchEvent(new Event("dfy-binding-change"));
         setBinding(next);
         setChoosing(false);
         setRemoving(false);
@@ -409,6 +566,187 @@ var settings = (() => {
         ) : null
       ) : null
     );
+  }
+
+  // ui/pages/roles.js
+  var row = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 };
+  var multiline = { ...S.input, width: "100%", height: 110, resize: "vertical", padding: 8 };
+  var blank = () => ({ title: "", text: "", editable: false });
+  function provenance(p) {
+    const label = (r) => r.title + " v" + r.version;
+    return p ? "自述卡「" + label(p.source) + "」" + (p.images.length ? " · 设定图 " + p.images.map(label).join("、") : "") : "未关联自述卡";
+  }
+  function useRoles({ tab, jpost, setErr, flash, busy, setBusy }) {
+    const [data, setData] = React.useState(null);
+    const [draft, setDraft] = React.useState(null);
+    const [diff, setDiff] = React.useState(null);
+    const generation = React.useRef(0);
+    React.useEffect(() => {
+      function reset() {
+        generation.current++;
+        setData(null);
+        setDraft(null);
+        setDiff(null);
+      }
+      window.addEventListener("dfy-binding-change", reset);
+      return () => window.removeEventListener("dfy-binding-change", reset);
+    }, []);
+    async function request(action, fields = {}) {
+      const mark = ++generation.current;
+      setBusy(true);
+      setErr("");
+      try {
+        const result = await jpost("/roles", { action, version: data?.version, ...fields });
+        if (mark !== generation.current) return;
+        if (action === "diff") {
+          setDiff({ ...result, revision: fields.revision });
+          return;
+        }
+        setDiff(null);
+        setData(result);
+        setDraft(result.draft ?? null);
+        if (action === "injection") flash("角色卡注入设置已保存，下个符合条件的回合生效");
+        else if (!["read", "preview"].includes(action)) flash("已更新插件卡，未改变角色卡注入设置");
+      } catch (e) {
+        if (mark === generation.current) setErr(e.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+    React.useEffect(() => {
+      if (tab === "roles" && !data) request("read");
+    }, [tab]);
+    const button = (title2, fn, primary = false) => h("button", { type: "button", style: primary ? S.btnPrimary : S.btn, disabled: busy, onClick: fn }, title2);
+    function modify(index, patch) {
+      setDraft({ ...draft, sections: draft.sections.map((s, i) => i === index ? { ...s, ...patch } : s) });
+    }
+    return () => {
+      const card = data?.card;
+      return h(
+        "div",
+        { style: S.card },
+        h("h3", null, "插件角色卡"),
+        h("p", { style: S.meta }, "本页只管理插件卡。注入仅用于绑定聊天，独立于记忆开关，不会写回 Bridge。"),
+        data?.policy && !draft && h(
+          "div",
+          null,
+          h("label", null, h("input", {
+            type: "checkbox",
+            disabled: busy || !card || data.readOnly,
+            checked: data.policy.enabled,
+            onChange: (e) => request("injection", { enabled: e.target.checked })
+          }), "角色卡注入"),
+          h("p", { style: S.meta }, "Bridge " + { absent: "未接入", on: "开启（含旧版）", off: "关闭", unknown: "状态未知" }[data.policy.bridge] + " · 投递策略 " + { bridge: "Bridge 优先", plugin: "插件卡 v" + card?.revision, none: "均关闭", blocked: "配置或会话权限异常，暂停插件投递" }[data.policy.provider]),
+          data.policy.conflict && h("p", { role: "alert" }, "两个开关同时开启，插件已暂停投递。要使用插件卡，请关闭 Bridge 的角色卡注入后重新读取。"),
+          h("p", { style: S.meta }, data.confirmed ? "本会话最近确认的插件卡 · " + (data.choices.find((c) => c.id === data.confirmed.cardId)?.name ?? "历史卡") + " v" + data.confirmed.revision : "本会话暂无插件卡投递确认")
+        ),
+        draft ? h(
+          "fieldset",
+          { disabled: busy, style: { border: 0, padding: 0, minWidth: 0 } },
+          h("legend", null, draft.source ? "导入预览 · 确认后复制并选用" : "编辑基础卡"),
+          h("p", null, "默认仅用户可改。请只开放自我描述、表达方式或日常形象，保留身份与行为边界。"),
+          h("input", { style: S.input, placeholder: "卡名", value: draft.name, onChange: (e) => setDraft({ ...draft, name: e.target.value }) }),
+          draft.sections.map((s, i) => h(
+            "div",
+            { key: s.id ?? i, style: { marginTop: 14 } },
+            h(
+              "div",
+              { style: row },
+              h("input", { style: S.input, placeholder: "章节名", value: s.title, onChange: (e) => modify(i, { title: e.target.value }) }),
+              h("label", null, h("input", { type: "checkbox", checked: s.editable, onChange: (e) => modify(i, { editable: e.target.checked }) }), "允许圆子修改"),
+              button("移除章节", () => setDraft({ ...draft, sections: draft.sections.filter((_, j) => i !== j) }))
+            ),
+            h("textarea", { style: multiline, placeholder: "正文（无需标题）", value: s.text, onChange: (e) => modify(i, { text: e.target.value }) })
+          )),
+          h(
+            "div",
+            { style: row },
+            button("添加章节", () => setDraft({ ...draft, sections: [...draft.sections, blank()] })),
+            button(draft.id ? "保存修订" : "确认创建并选用", () => request(
+              draft.id ? "edit" : "create",
+              { name: draft.name, sections: draft.sections, source: draft.source }
+            ), true),
+            button("取消", () => setDraft(null))
+          )
+        ) : h(
+          React.Fragment,
+          null,
+          h(
+            "div",
+            { style: row },
+            button("重新读取", () => request("read")),
+            data?.readOnly && h("span", null, "只读模式"),
+            data && !data.readOnly && button("新建插件卡", () => setDraft({ name: "", sections: [blank()] })),
+            data && !data.readOnly && button("预览 Bridge 当前卡", () => request("preview"))
+          ),
+          data && !card && h("p", null, "尚未创建插件角色卡"),
+          card && h(
+            React.Fragment,
+            null,
+            h(
+              "div",
+              { style: row },
+              h(
+                "select",
+                {
+                  style: S.input,
+                  "aria-label": "当前插件卡",
+                  disabled: busy || data.readOnly,
+                  value: card.id,
+                  onChange: (e) => request("select", { id: e.target.value })
+                },
+                data.choices.map((c) => h("option", { key: c.id, value: c.id }, c.name))
+              ),
+              !data.readOnly && button("编辑章节与权限", () => setDraft(card)),
+              !data.readOnly && button(data.paused ? "恢复自主修改" : "暂停自主修改", () => request("pause", { paused: !data.paused }))
+            ),
+            h("strong", null, "当前组合 · 修订 " + card.revision),
+            h("p", { style: S.meta }, "只有明确发布的自述卡版本会更新授权章节。首选、修改草稿或换图不会自动发布。图注与图片不进入聊天提示。"),
+            card.sections.map((s) => h(
+              "div",
+              { key: s.id },
+              h("h4", null, s.title, " · ", s.editable ? "圆子可改" : "用户专属"),
+              s.published && h("p", { style: S.meta }, provenance(s.published)),
+              h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, s.text)
+            )),
+            h("h4", null, "版本历史"),
+            data.history.map((v) => h(
+              "div",
+              { key: v.revision, style: row },
+              "#" + v.revision,
+              new Date(v.at).toLocaleString(),
+              v.by === "self" ? "圆子" : "用户",
+              v.publication && h("span", null, "发布 · 从修订 " + v.publication.from),
+              button("对比", () => request("diff", { revision: v.revision }))
+            )),
+            diff && h(
+              "div",
+              null,
+              h("strong", null, "版本 " + diff.revision + " → 当前"),
+              !data.readOnly && button("恢复全部章节与权限", () => {
+                if (window.confirm("将恢复该版本的所有章节和授权。当前版本会保留在历史中。"))
+                  request("restoreCard", { revision: diff.revision });
+              }),
+              !diff.changes.length && !diff.removed.length && h("p", null, "章节无变化"),
+              diff.removed.map((title2) => h("p", { key: title2 }, "已移除：" + title2)),
+              diff.changes.map((c) => h(
+                "div",
+                { key: c.id },
+                h("h4", null, c.previousTitle && c.previousTitle !== c.title ? c.previousTitle + " → " + c.title : c.title),
+                h("p", null, "允许圆子修改：", String(c.wasEditable ?? "新增"), " → ", String(c.editable)),
+                (c.previousPublication || c.published) && h("p", { style: S.meta }, provenance(c.previousPublication) + " → " + provenance(c.published)),
+                h("textarea", { readOnly: true, style: multiline, value: c.before }),
+                h("textarea", { readOnly: true, style: multiline, value: c.after }),
+                !data.readOnly && c.before && button(
+                  c.previousPublication || c.published ? "恢复该节正文与关联" : "仅恢复该节正文",
+                  () => request("restore", { section: c.id, revision: diff.revision })
+                )
+              ))
+            )
+          )
+        )
+      );
+    };
   }
 
   // ui/components/stat.js
@@ -992,7 +1330,7 @@ var settings = (() => {
 
   // ui/pages/autonomy/journal.js
   var pageSize = 5;
-  var row = {
+  var row2 = {
     ...S.btn,
     display: "flex",
     alignItems: "center",
@@ -1036,7 +1374,7 @@ var settings = (() => {
             "button",
             {
               type: "button",
-              style: row,
+              style: row2,
               disabled: busy,
               onClick: toggle,
               "aria-expanded": open,
@@ -1333,6 +1671,262 @@ var settings = (() => {
     return renderTuning;
   }
 
+  // ui/pages/personal-import.js
+  var labels = { identity: "自我认知", appearance: "形象设定", cards: "人设卡与角色卡", notes: "写给自己的笔记" };
+  var kinds = { work: "当前稿", archive: "历史版本", draft: "草稿" };
+  var states = { ready: "待复制", saved: "已保存", skip: "已跳过", conflict: "冲突", failed: "失败" };
+  var row3 = { ...S.actions, marginTop: 10 };
+  var wrap = { ...S.meta, overflowWrap: "anywhere" };
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () => reject(Error("图片读取失败"));
+      reader.readAsDataURL(file);
+    });
+  }
+  function PersonalImport({ jpost, disabled, open }) {
+    const [catalog, setCatalog] = React.useState(null);
+    const [selection, select] = React.useState([]);
+    const [category, choose] = React.useState("");
+    const [sub, folder] = React.useState("");
+    const [merge, combine] = React.useState(false);
+    const [filter, search] = React.useState("");
+    const [preview, show] = React.useState(null);
+    const [error, fail] = React.useState("");
+    const [busy, wait] = React.useState(false);
+    const lock = React.useRef(false);
+    const blocked = busy || disabled;
+    const request = (body) => jpost("/personal/import", body);
+    async function run(fn) {
+      if (lock.current || disabled) return;
+      lock.current = true;
+      wait(true);
+      fail("");
+      try {
+        await fn();
+      } catch (e) {
+        fail(e.message);
+      } finally {
+        wait(false);
+        lock.current = false;
+      }
+    }
+    const reset = () => {
+      select([]);
+      choose("");
+      folder("");
+      combine(false);
+      search("");
+      show(null);
+      fail("");
+      setCatalog(null);
+    };
+    const button = (text, onClick, off = false, primary = false) => h("button", {
+      type: "button",
+      style: primary ? S.btnPrimary : S.btn,
+      disabled: blocked || off,
+      onClick
+    }, text);
+    const field = (placeholder, value, change) => h("input", {
+      placeholder,
+      "aria-label": placeholder,
+      style: S.input,
+      disabled: blocked,
+      value,
+      onChange: (e) => change(e.target.value)
+    });
+    const changeSelection = (next) => {
+      select(next);
+      combine(false);
+      if (next.some((s) => s.type === "image")) choose("appearance");
+      else if (category === "appearance") choose("");
+    };
+    const toggle = (source) => {
+      if (selection.some((s) => s.key === source.key)) changeSelection(selection.filter((s) => s.key !== source.key));
+      else changeSelection([...selection, source]);
+    };
+    const local = async (file) => {
+      if (file.size > 16 * 1024 * 1024) throw Error("图片超过 16 MiB");
+      const data = await readImage(file);
+      changeSelection([{ title: file.name.replace(/\.[^.]+$/, ""), file: file.name, type: "image", local: data }]);
+    };
+    const makePreview = () => run(async () => {
+      const targets = merge ? [selection[0]] : selection;
+      const items = targets.map((s) => ({
+        category,
+        sub,
+        title: s.title,
+        ...s.local !== void 0 ? { local: s.local } : { keys: merge ? selection.map((r) => r.key) : [s.key] }
+      }));
+      const { results } = await request({ scope: catalog.scope, action: "preview", items });
+      show({ items, results });
+    });
+    const apply = () => run(async () => {
+      const ready = preview.results.filter((r) => r.status === "ready");
+      const items = ready.map((r) => ({ ...preview.items[r.i], stamp: r.stamp }));
+      const { results } = await request({ scope: catalog.scope, action: "apply", items });
+      const updated = preview.results.slice();
+      results.forEach((r, n) => {
+        const previous = ready[n];
+        updated[previous.i] = { ...previous, ...r, i: previous.i };
+      });
+      show({ ...preview, results: updated });
+    });
+    function picker() {
+      const rows = catalog.rows.filter((s) => s.file.toLowerCase().includes(filter.trim().toLowerCase()));
+      const isLocal = selection[0]?.local !== void 0;
+      const hasImage = selection.some((s) => s.type === "image");
+      return h(
+        React.Fragment,
+        null,
+        !isLocal && h(
+          "div",
+          null,
+          h("div", { style: row3 }, field("按项目或文件名筛选", filter, search)),
+          h(
+            "div",
+            { style: { maxHeight: 230, overflowY: "auto", marginTop: 6 } },
+            rows.length === 0 && h("div", { style: S.meta }, "没有符合条件的作品"),
+            Object.entries(kinds).map(([kind, label]) => {
+              const list = rows.filter((s) => s.kind === kind);
+              return list.length > 0 && h(
+                "div",
+                { key: kind },
+                h("div", { style: { ...S.label, marginTop: 8 } }, label + " · " + list.length),
+                list.map((source) => {
+                  const checked = selection.some((s) => s.key === source.key);
+                  return h(
+                    "label",
+                    { key: source.key, style: { ...wrap, display: "block", padding: "4px 0" } },
+                    h("input", {
+                      type: "checkbox",
+                      disabled: blocked || !checked && selection.length >= 30,
+                      checked,
+                      onChange: () => toggle(source)
+                    }),
+                    " ",
+                    source.archivedDraft ? "旧草稿 · " : "",
+                    source.file
+                  );
+                })
+              );
+            })
+          )
+        ),
+        !selection.length && h(
+          "label",
+          { style: row3 },
+          h("span", { style: S.meta }, "或选择一张本地设定图（最多 16 MiB）"),
+          h("input", {
+            type: "file",
+            accept: "image/png,image/jpeg,image/webp",
+            style: { ...S.meta, maxWidth: "100%" },
+            disabled: blocked,
+            onChange: (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) run(() => local(file));
+            }
+          })
+        ),
+        selection.length > 0 && h(
+          "div",
+          { style: S.box },
+          h("div", { style: S.label }, "已选 " + selection.length + " 份 · 本批存放位置"),
+          h(
+            "div",
+            { style: S.actions },
+            h(
+              "select",
+              {
+                style: S.input,
+                "aria-label": "目标分类",
+                disabled: blocked || hasImage,
+                value: category,
+                onChange: (e) => choose(e.target.value)
+              },
+              h("option", { value: "" }, "选择分类"),
+              Object.entries(labels).map(([key, label]) => h("option", { key, value: key, disabled: key === "appearance" && !hasImage }, label))
+            ),
+            field("子目录（可选）", sub, folder)
+          ),
+          selection.length > 1 && h(
+            "label",
+            { style: { ...row3, ...S.meta } },
+            h("input", { type: "checkbox", checked: merge, disabled: blocked, onChange: (e) => combine(e.target.checked) }),
+            "合并为同一条目的历史版本（同一项目的同名当前稿和旧稿）"
+          ),
+          selection.map((s, i) => h(
+            "div",
+            { key: s.key ?? "local", style: row3 },
+            h("span", { style: wrap }, s.file),
+            (!merge || i === 0) && field("档案标题", s.title, (title2) => select(selection.map((entry, n) => n === i ? { ...entry, title: title2 } : entry))),
+            button("移除", () => changeSelection(selection.filter((_, n) => n !== i)))
+          ))
+        ),
+        h("div", { style: row3 }, button("预览导入", makePreview, !category || !selection.length, true), button("取消", reset))
+      );
+    }
+    function review() {
+      const { results, items } = preview;
+      const counts = Object.keys(states).map((k) => [k, results.filter((r) => r.status === k).length]);
+      const ready = results.some((r) => r.status === "ready");
+      return h(
+        "div",
+        { style: S.box },
+        h("div", { style: S.h3 }, counts.filter(([, n]) => n).map(([k, n]) => states[k] + " " + n).join(" · ")),
+        results.map((r) => {
+          const input = items[r.i];
+          const from = selection.filter((s) => !input.keys || input.keys.includes(s.key));
+          return h(
+            "div",
+            { key: r.i, style: { ...wrap, marginTop: 8 } },
+            h("div", null, from.map((s) => s.file).join("、"), " → ", r.dest || [category, sub, input.title].filter(Boolean).join("/")),
+            h(
+              "div",
+              { style: r.error ? S.err : S.meta },
+              states[r.status],
+              r.size ? " · " + r.count + " 个版本 · " + r.size + " 字节" : "",
+              r.error ? " · " + r.error : ""
+            )
+          );
+        }),
+        h(
+          "div",
+          { style: row3 },
+          ready && button("确认复制 " + results.filter((r) => r.status === "ready").length + " 项", apply, false, true),
+          button("调整选择", () => {
+            if (!ready) changeSelection(selection.filter((s) => results.some((r) => r.error && (!items[r.i].keys || items[r.i].keys.includes(s.key)))));
+            show(null);
+            fail("");
+          }),
+          button(ready ? "取消" : "完成", reset)
+        )
+      );
+    }
+    return h(
+      "div",
+      { style: S.card },
+      h("div", { style: S.h3 }, "个人档案库"),
+      h("div", { style: S.meta }, "只收录她本人的自我认知、形象设定、自述卡和给自己的笔记。主动查阅的内容可能保留在会话历史中。"),
+      !catalog && h(
+        "div",
+        { style: row3 },
+        button("从作品库导入", () => run(async () => setCatalog(await request({ action: "sources" })))),
+        open && button("打开档案目录", open)
+      ),
+      catalog && h(
+        "div",
+        null,
+        h("div", { style: { ...S.warn, marginTop: 6 } }, "复制后各自维护。作品原件仍保留，标题可能出现在最近作品和时间线中。"),
+        preview ? review() : picker()
+      ),
+      busy && h("div", { style: S.meta }, "正在处理…"),
+      error && h("div", { style: S.err, role: "alert" }, error)
+    );
+  }
+
   // ui/pages/directory.js
   var SOURCE_LABEL = {
     env: "环境变量 DFY_DATA_DIR（压过所有设置）",
@@ -1474,6 +2068,7 @@ var settings = (() => {
         ["日记", derived.diary],
         ["心情·承诺", derived.state],
         ["作品库", derived.works],
+        ["个人档案库", derived.personal],
         ["信箱", derived.mailbox],
         ["对话窗口", derived.context],
         ["归档", derived.archive]
@@ -1615,7 +2210,13 @@ var settings = (() => {
               onClick: () => navTo(joinPath(browse.path, d))
             }, `${d}\\`))) : h("div", { style: S.meta }, "（没有子目录）")
           ) : null
-        )
+        ),
+        h(PersonalImport, {
+          key: info?.dataRoot,
+          jpost,
+          disabled: busy,
+          open: derived.personal && curProbe?.subdirs?.persona ? () => openDir(derived.personal) : null
+        })
       );
     };
     return { openDir, renderDir };
@@ -1900,9 +2501,10 @@ var settings = (() => {
     ["tuning", "记忆参数"],
     ["inject", "注入"],
     ["logs", "运行日志"],
-    ["about", "介绍"]
+    ["about", "介绍"],
+    ["roles", "角色卡"]
   ];
-  var symbols = ["Activity", "Moon", "Folder", "SlidersHorizontal", "LogIn", "Terminal", "Info"];
+  var symbols = ["Activity", "Moon", "Folder", "SlidersHorizontal", "LogIn", "Terminal", "Info", "Folder"];
   function Header({ connection, refresh, settings, busy }) {
     const status = { ready: "已连接", loading: "读取中", error: "读取失败" };
     return h(
@@ -2186,7 +2788,9 @@ var settings = (() => {
     const { openDir, renderDir } = useDirectory({ ...shared, busy, setBusy }, overview);
     const renderTuning = useTuning(shared);
     const { renderInject, invalidateInjection } = useInjection(shared);
+    const renderRoles = useRoles({ ...shared, busy, setBusy });
     const pages = {
+      roles: renderRoles,
       status: () => h(Status, { state }),
       autonomy: () => h(Activity, { jget, jpost }),
       logs: () => h(RuntimeLogs, { jget }),
@@ -2223,6 +2827,9 @@ var settings = (() => {
 
     return {
       apply(ctx) {
+        try {
+          ctx.effect?.(()=>panel.observeChat(ctx));
+        } catch { /* Optional session services may be unavailable. */ }
         // ⭐ 注册失败绝不上抛：少一个设置页，不能少一个能用的应用
         try {
           const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots;

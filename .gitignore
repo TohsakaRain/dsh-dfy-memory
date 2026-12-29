@@ -33,6 +33,7 @@ _backup-*
 
 # 运行数据（开源版默认落在 ~/.dsh，但以防有人在仓库目录里直接跑 selfcheck/插件）
 works/
+persona/
 mailbox/
 context/
 archive/

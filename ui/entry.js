@@ -16,6 +16,9 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
 
     return {
       apply(ctx) {
+        try {
+          ctx.effect?.(()=>panel.observeChat(ctx));
+        } catch { /* Optional session services may be unavailable. */ }
         // ⭐ 注册失败绝不上抛：少一个设置页，不能少一个能用的应用
         try {
           const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots;

@@ -1,5 +1,13 @@
 const API = '/api/dfy-memory/panel';
 
+export function chatOrigin(body,signal){
+  return fetch(API+'/chat-origin',{
+    method:body?'POST':'GET',signal,redirect:'error',cache:'no-store',
+    headers:{'x-dfy-panel':'settings','content-type':'application/json'},
+    body:JSON.stringify(body)
+  });
+}
+
 const asJson = async (res) => {
   if (res.ok) return res.json();
   let detail = '';

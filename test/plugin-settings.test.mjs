@@ -161,7 +161,7 @@ test('profile-only tools and self injection stay restricted to the bound chat',a
   const office=await req.mount('office');
   assert.equal(office.tools.length+office.sections.length,0);
   const {tools,agent,sections}=await req.mount('fixture-chat');
-  assert.equal(tools.length,49);
+  assert.equal(tools.length,53);
   assert.equal(sections.length,1);
   assert.ok(sections[0].text().length>0);
   const affinity=tools.find(x=>x.name==='dfy_affinity');

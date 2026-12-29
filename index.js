@@ -6,6 +6,7 @@ import { composeSelfInject, SELF_INJECT_PARTS } from './lib/inject-parts.js';
 import { buildInjectionPlan, recentContext } from './lib/injection-plan.js';
 import { createRuntimeLog } from './lib/runtime-log.mjs';
 import { createBinding, watchBoundAgent } from './lib/session-binding.js';
+import { listenChat } from './lib/chat-listener.js';
 import { createMaintenance } from './lib/maintenance.js';
 import { createSolitude } from './lib/solitude.js';
 import { createDailyDiary } from './lib/daily-diary.js';
@@ -41,16 +42,27 @@ export function apply(ctx, config = {}) {
   const cfgProvider = () => toCfg(settings.tuning().values, paths.memoryDir);
 
   const binding = createBinding(bindingOptions(ctx,config,paths));
-  const facade = createMemoryFacade(paths, { cfgProvider, bridgeRoot:bridgeConfig ? path.dirname(bridgeConfig) : "", binding, autonomy:config.autonomy,
-    emotionMode:config.emotionMode,owner:settings.owner });
+  const facade = createMemoryFacade(paths, { cfgProvider, bridgeConfig, bridgeRoot:bridgeConfig ? path.dirname(bridgeConfig) : "", binding, autonomy:config.autonomy,
+    emotionMode:config.emotionMode,owner:settings.owner,readOnlyTools:config.readOnlyTools });
 
   if (config.enabled === false) {
     log('[dfy-memory] 已禁用（enabled: false），数据层与工具都不启用');
     return;
   }
 
+  if (!config.readOnlyTools) {
+    try { facade.works.ensure(); }
+    catch (err) { log('[dfy-memory] 作品库初始化失败：' + err.message); }
+  }
   const trace=createRuntimeLog(path.join(paths.stateDir,'logs'),'memory',config.runtimeLog,log);
   // 可选宿主服务。只读取会话摘要，不恢复 Agent，不读取消息。
+  let listener;
+  const archive=config.chatJournal===true && config.readOnlyTools!==true;
+  if(archive)ctx.inject?.(['agents'],host=>{
+    const active=listenChat({host,binding,file:path.join(paths.stateDir,'chat-journal.sqlite'),trace});
+    listener=active;
+    return ()=>{if(listener===active)listener=undefined;active.stop();};
+  });
   let sessionDirectory;
   let modelHost;
   ctx.inject?.(['sessionController','agents','llm','workspaceRegistry'],host=>{
@@ -187,12 +199,17 @@ export function apply(ctx, config = {}) {
           diary: p.diaryDir,
           state: p.stateDir,
           works: p.worksDir,
+          personal: p.personalDir,
           mailbox: p.mailDir,
           context: path.join(p.dataRoot, 'context'),
           archive: path.join(p.dataRoot, 'archive'),
         },
       });
       const hub = {
+        chatOrigin:archive?evidence=>{
+          if(!listener)throw Error('Chat listener unavailable');
+          return listener.register(evidence);
+        }:undefined,
         trace,readOnly:config.readOnlyTools===true,
         listSessions: () => sessionDirectory?.(),
         modelHost: () => modelHost,

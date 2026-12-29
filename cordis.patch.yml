@@ -2,21 +2,21 @@
 # dsh-dfy-memory —— 人格数据层插件
 # ============================================================================
 # 加载时做两件事：
-#   1) 仅在已绑定会话注册 49 个 dfy_* 工具，只读模式下为 17 个
+#   1) 仅在已绑定会话注册 53 个 dfy_* 工具，只读模式下为 19 个
 #   2) 挂上需要凭据的 HTTP 端点 /api/dfy-memory/*（设置页和桥接分别鉴权）
 #
 # 它**不往任何 prompt 里注入东西**：注入是宿主的事，宿主通过
 #   GET /api/dfy-memory/prompt-block  或  facade.memory.forPrompt()  拿文本。
 # （可选的自注入默认关；打开后由插件自己拼，见下面 selfInject）
 #
-# 数据默认在 ~/.dsh/dsh-dfy-memory/（memory/ diary/ state/ works/ mailbox/ context/ archive/）
+# 数据默认在 ~/.dsh/dsh-dfy-memory/（memory/ diary/ state/ works/ persona/ mailbox/ context/ archive/）
 # ============================================================================
 - insert:
     - id: dfy-memory
       name: dsh-dfy-memory
       config:
         # 默认数据目录：~/.dsh/dsh-dfy-memory/（跟第三方 DSH 插件一致，落在用户目录下）
-        #   memory/ diary/ state/ works/ mailbox/ context/
+        #   memory/ diary/ state/ works/ persona/ mailbox/ context/
         # 一般**不用改这里**。要换地方，两种办法（二选一）：
         #   1) 环境变量 DFY_DATA_DIR=D:\my\dsh-data
         #   2) 取消下面注释，写绝对路径

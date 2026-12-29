@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {chromium} from 'playwright-core';
+
+test('P3 Bridge console changes only the injection switch', {skip:!process.env.TEST_QQ_BRIDGE}, async t=>{
+  const {startConsoleFixture}=await import(pathToFileURL(path.join(process.env.TEST_QQ_BRIDGE,'scripts/console-ui-fixture.mjs')));
+  const fixture=await startConsoleFixture();
+  t.after(()=>fixture.close());
+  const browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.route('**/*',route=>new URL(route.request().url()).origin===fixture.url?route.continue():route.abort());
+  page.setDefaultTimeout(6000);
+  await page.goto(fixture.url);
+  await page.locator('button[data-view=persona]').click();
+  const toggle=page.locator('#roleInjection');
+  await page.getByText(/Bridge 优先，双开/).waitFor();
+  const before=fixture.state.role;
+  assert.ok(await toggle.isChecked());
+  await toggle.click();
+  await page.getByText(/Bridge 已关闭，插件开关/).waitFor();
+  assert.equal(fixture.state.injectEnabled,false);
+  assert.equal(fixture.state.role,before);
+  await toggle.click();
+  await page.getByText(/Bridge 优先，双开/).waitFor();
+  assert.equal(fixture.state.injectEnabled,true);
+  await browser.close();
+});

@@ -1,7 +1,7 @@
 export function mockPanel(){
   const root='D:\\Preview';
   const binding={available:true,bound:false,revision:0,sessions:[{id:'fixture',title:'虚构会话'}]};
-  const paths={dataRoot:root,defaultDataRoot:root,source:'default',derived:{memory:root+'\\memory'}};
+  const paths={dataRoot:root,defaultDataRoot:root,source:'default',derived:{memory:root+'\\memory',personal:root+'\\persona'}};
   const tuning={found:true,file:'preview/config.json',defaults:{injectEveryNWakes:4,promiseMode:'continuous'},values:{injectEveryNWakes:4,promiseMode:'continuous'},
     spec:[{group:'记忆注入',fields:[{key:'injectEveryNWakes',type:'number',label:'注入间隔',min:2,max:20,step:1},
       {key:'promiseMode',type:'enum',label:'承诺注入方式',def:'continuous',
@@ -34,6 +34,19 @@ export function mockPanel(){
     const key=url.pathname.slice(prefix.length);
     if(options.method==='POST'){
       const body=JSON.parse(options.body);
+      if(key==='roles'){
+        const card={id:'sample',name:'预览卡',revision:1,sections:[
+          {id:'self',title:'自我描述',text:'这是一份虚构的只读预览。',editable:true}]};
+        return response({readOnly:true,choices:[card],card,history:[],version:'preview'});
+      }
+      if(key==='personal/import'){
+        if(body.action==='sources')return response({scope:'preview',rows:[
+          {key:'a',kind:'work',file:'示例/自述.md',title:'自述',type:'text'},
+          {key:'b',kind:'archive',file:'示例/archive/自述@01.md',title:'自述',type:'text'},
+          {key:'c',kind:'draft',file:'示例/drafts/便条.md',title:'便条',type:'text'}]});
+        return response({results:body.items.map((item,i)=>({i,dest:item.category+'/'+item.title+(item.local?'.png':'.md'),
+          count:item.keys?.length||1,size:280,stamp:'fixture',status:body.action==='preview'?'ready':'saved'}))});
+      }
       if(key==='binding'){
         binding.id=body.chatSessionId;
         binding.bound=!!binding.id;

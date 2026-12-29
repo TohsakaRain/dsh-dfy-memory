@@ -19,6 +19,7 @@
 | 原话、时间和说话人 | dfy_context_search 的 raw 模式定位，再用 dfy_context_raw 核实 |
 | 当时的感受 | dfy_diary_read、dfy_mood_search |
 | 履约和创作 | dfy_promises、作品库，必要时查原文 |
+| 主动查阅她自己的自述、设定图、卡片和私人笔记 | dfy_personal_list、dfy_personal_read，档案不自动进入每日摘要 |
 
 每日摘要沿用聊天归档、窗口和补摘流程。先从头分页读取当天原文，再用 dfy_context_summarize 写一份可搜索的事实纪要。原文变化后重新读取。引语可选。日记后台任务不会顺带生成摘要。
 

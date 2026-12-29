@@ -10,7 +10,16 @@ test('chat-origin keeps owner and Bridge registration roles separate',async()=>{
   const hub={binding:{read:()=>({...current})},panelAdmission:()=> 'accepted',
     chatOrigin:item=>{accepted.push(item);return true;}};
   const auth={'x-dfy-session':current.chatSessionId,'x-dfy-revision':'1','x-dfy-grant':current.grant};
-  const direct={sessionId:current.chatSessionId,revision:1,requestId:randomUUID()};
+  const req={socket:{remoteAddress:'127.0.0.1'},method:'GET',headers:{}};
+  let info;
+  await handleApi(req,{setHeader(){},end(raw){assert.ok(!raw.includes(current.grant));info=JSON.parse(raw);}},
+    new URL('http://localhost/api/dfy-memory/panel/chat-origin'),{},{},hub);
+  assert.ok(info.enabled && info.scope);
+  const unavailable={setHeader(){},end(){}};
+  await handleApi(req,unavailable,new URL('http://localhost/api/dfy-memory/panel/chat-origin'),
+    {},{},{...hub,binding:{read:()=>({error:'invalid-binding'})}});
+  assert.equal(unavailable.statusCode,503);
+  const direct={scope:info.scope,sessionId:current.chatSessionId,revision:1,requestId:randomUUID()};
   const wake={version:1,requestId:randomUUID(),origin:'qq-wake'};
   async function send(panel,body,headers={}){
     const req=Readable.from([Buffer.from(JSON.stringify(body))]);
@@ -21,6 +30,7 @@ test('chat-origin keeps owner and Bridge registration roles separate',async()=>{
     return res.statusCode;
   }
   assert.equal(await send(true,direct),200);
+  assert.equal(await send(true,{...direct,scope:'retired'}),403);
   assert.equal(await send(false,wake,auth),200);
   assert.equal(await send(false,{...wake,origin:'dsh-direct'},auth),403);
   assert.equal(await send(false,wake,{'x-dfy-panel':'settings'}),403);

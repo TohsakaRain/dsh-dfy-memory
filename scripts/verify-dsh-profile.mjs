@@ -13,19 +13,29 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const bridge=path.resolve(process.env.TEST_QQ_BRIDGE||path.join(root,'..','qq-bridge'));
 const modules=path.resolve(process.env.TEST_DSH_MODULES||path.join(os.homedir(),'.dsh','extracted-asar','dsh','node_modules'));
 const cli=path.join(modules,'@deepseek-ai','dsh','lib','bin.js');
+const standalone=process.argv.includes('--standalone');
+const personal=process.argv.includes('--personal');
+if(personal) assert.ok(standalone && process.argv.includes('--ui'),'P1 requires --standalone --ui');
+const a1=process.argv.includes('--a1');
+const p3=process.argv.includes('--p3');
+if(p3)assert.ok(!standalone&&process.argv.includes('--ui'),'P3 requires --ui');
+const outage=process.argv.includes('--outage');
+const backlog=process.argv.includes('--backlog');
+if(outage||backlog)assert.ok(a1 && !standalone && process.argv.includes('--ui'),'Requires --ui --a1 with Bridge fixtures');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-profile-'));
 const home=path.join(tmp,'.dsh');
 const profile=path.join(home,'profiles','dfy-test');
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(SystemRoot|WINDIR|ComSpec|Path|PATHEXT|TEMP|TMP|OS|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS)$/i.test(k)));
 Object.assign(env,{HOME:tmp,USERPROFILE:tmp,APPDATA:tmp,LOCALAPPDATA:tmp,DSH_HOME:home,
   DFY_BINDING_FILE:path.join(tmp,'binding.json'),DFY_PERSONA_ID:'default'});
-const standalone=process.argv.includes('--standalone');
-const a1=process.argv.includes('--a1');
 if(standalone){delete env.DFY_BINDING_FILE;delete env.DFY_PERSONA_ID}
+if(personal) env.NODE_OPTIONS='--import='+new URL('./personal-standalone-guard.mjs',import.meta.url).href;
 const settingsToken=randomUUID();
 const opts={cwd:tmp,env,windowsHide:true};
 const command=[cli,'--profile','dfy-test'];
-const dump=args=>execFileSync(process.execPath,[...command,...args,'--dump-config'],{...opts,stdio:['ignore','pipe','pipe'],encoding:'utf8',maxBuffer:8*1024*1024,timeout:30000});
+const runtime=process.env.TEST_DSH_ELECTRON||process.execPath;
+if(process.env.TEST_DSH_ELECTRON)env.ELECTRON_RUN_AS_NODE='1';
+const dump=args=>execFileSync(runtime,[...command,...args,'--dump-config'],{...opts,stdio:['ignore','pipe','pipe'],encoding:'utf8',maxBuffer:8*1024*1024,timeout:30000});
 let server,browser,output='';
 try{
   dump(['--from-default-profile','web']);
@@ -39,12 +49,12 @@ try{
     const dest=path.join(profile,'node_modules',name);
     fs.mkdirSync(dest,{recursive:true});
     for(const f of files) fs.cpSync(path.join(src,f),path.join(dest,f),{recursive:true});
-    if(a1 && name==='dsh-dfy-memory'){
+    if((a1||p3) && name==='dsh-dfy-memory'){
       const entry=path.join(dest,'index.js'), client=path.join(dest,'client.js');
-      const {probe,observe}=await import('./verify-chat-profile.mjs');
-      fs.writeFileSync(entry,"import {createChatAnalysis} from './lib/chat-sources.js';\nimport {openChatJournal} from './lib/chat-journal.js';\n"+
-        fs.readFileSync(entry,'utf8').replace('const hub = {',marker=>marker+
-          '\n chatOrigin: ('+probe.toString()+')(ctx,config,binding,createChatAnalysis),'));
+      const {probe,observe,loadProbe}=await import('./verify-chat-profile.mjs');
+      const load=backlog?'('+loadProbe.toString()+')(ctx,config.dataRoot);\n':'';
+      fs.writeFileSync(entry,fs.readFileSync(entry,'utf8').replace('const hub = {',
+        marker=>'('+probe.toString()+')(ctx);\n'+load+marker));
       fs.writeFileSync(client,fs.readFileSync(client,'utf8').replace('apply(ctx) {',
         marker=>marker+'\n('+observe.toString()+')(ctx);'));
     }
@@ -61,18 +71,23 @@ try{
     cfg.dependencies[name]='file:node_modules/'+name;
   }
   fs.writeFileSync(pkg,JSON.stringify(cfg));
-  const config={dataRoot:path.join(tmp,'data'),bridgeConfig:path.join(tmp,'config.json'),
+  const config={chatJournal:a1,dataRoot:path.join(tmp,'data'),bridgeConfig:path.join(tmp,'config.json'),
     bindingFile:env.DFY_BINDING_FILE,settingsTokenFile:path.join(tmp,'settings.token'),emotionMode:'multi'};
   fs.writeFileSync(config.settingsTokenFile,settingsToken,{mode:0o600});
   if(standalone){
     delete config.bindingFile;
-    delete config.bridgeConfig;
-  }else fs.writeFileSync(config.bridgeConfig,JSON.stringify({role:{},memory:{dir:path.join(tmp,'data','memory')}}));
+    if (personal) config.bridgeConfig=false;
+    else delete config.bridgeConfig;
+  }else fs.writeFileSync(config.bridgeConfig,JSON.stringify({role:p3?{injectEnabled:false}:{},memory:{dir:path.join(tmp,'data','memory')}}));
   fs.writeFileSync(path.join(profile,'cordis.patch.yml'),JSON.stringify([{id:'dfy-memory',config}]));
   const tree=dump([]);
+  if(personal) {
+    assert.doesNotMatch(tree,/qq-agent-presets|preset-qq-chat|preset-dfy-reflect/);
+    assert.ok(!fs.readdirSync(path.join(profile,'node_modules')).includes('qq-agent-presets'));
+  }
   for(const id of standalone?['dfy-memory']:['dfy-memory','preset-qq-chat-v2','preset-dfy-reflect']) assert.ok(tree.includes('id: '+id),id);
   console.log('DSH profile composition OK');
-  server=spawn(process.execPath,[...command,'--host','127.0.0.1','--port','0','--no-open'],{...opts,stdio:['ignore','pipe','pipe']});
+  server=spawn(runtime,[...command,'--host','127.0.0.1','--port','0','--no-open'],{...opts,stdio:['ignore','pipe','pipe']});
   const ready=await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('DSH startup timeout')),45000);
     const finish=fn=>arg=>{clearTimeout(timer);fn(arg);};
@@ -114,10 +129,33 @@ try{
     const page=await browser.newPage();
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     // 模拟 Electron forwardWebRequest。宿主登录由隔离的 Web profile 完成。
+    let interrupted=false, disconnected=false, failures=0;
+    async function reconnect(){
+      assert.ok(interrupted && disconnected);
+      const pending=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('dfy.pendingOrigins.v1'))?.ids.length);
+      assert.equal(await pending(),1);
+      await page.context().setOffline(true);
+      try {
+        await page.waitForTimeout(120000);
+        assert.equal(await pending(),1);
+        assert.ok(failures>=4);
+      }finally{
+        disconnected=false;
+        await page.context().setOffline(false);
+      }
+      await page.waitForFunction(()=>!sessionStorage.getItem('dfy.pendingOrigins.v1'),null,{timeout:40000});
+      console.log('A2 reconnect OK: 120 s offline, queued registration acknowledged',failures);
+    }
     await page.route('**/api/dfy-memory/**',async route=>{
       const req=route.request();
       const url=new URL(req.url());
       if(url.origin!==origin)return route.abort();
+      if(a1 && !interrupted && url.pathname.endsWith('/panel/chat-origin') && req.method()==='POST'){
+        interrupted=true;
+        disconnected=outage;
+        return route.abort();
+      }
+      if(disconnected){failures++;return route.abort();}
       const headers={...req.headers()};
       for(const key of ['host','cookie','origin','sec-fetch-site','x-dfy-panel'])delete headers[key];
       const response=await page.request.fetch(url.href,{headers,method:req.method(),data:req.postDataBuffer()??undefined,maxRedirects:0});
@@ -177,7 +215,10 @@ try{
     await text('大肥鱼记忆').click();
     await text('此刻的感受与精力').waitFor();
     assert.equal(await page.locator('input[type=password]').count(),0);
-    if(standalone){
+    if(personal){
+      const {exercisePersonalPanel}=await import('./verify-personal.mjs');
+      await exercisePersonalPanel({page,origin,settingsToken,config,button,tmp});
+    }else if(standalone){
       await button('记忆参数').click();
       await page.getByText('正在使用插件保存的记忆参数。').waitFor();
       const maintenance=page.locator('select').filter({has:page.locator('option[value="plugin-dsh"]')});
@@ -212,15 +253,16 @@ try{
       return new Response(await res.body(),{status:res.status(),headers:res.headers()});
     };
     const ws=unwrap(await host.workspace.create({path:tmp}),'workspace');
-    unwrap(await host.sessions.create({workspaceId:ws.workspace.workspaceId,sessionId:'session-fixture-A'}),'fixture session');
-    unwrap(await host.sessions.rename({sessionId:'session-fixture-A',title:'圆子（测试）'}),'rename');
+    const sessionId=p3?'qqb-p-123':'session-fixture-A';
+    unwrap(await host.sessions.create({workspaceId:ws.workspace.workspaceId,sessionId}),'fixture session');
+    unwrap(await host.sessions.rename({sessionId,title:'圆子（测试）'}),'rename');
     await button('刷新会话').click();
     await button('选择会话').click();
-    await page.getByRole('button',{name:/session-fixture-A/}).click();
+    await page.getByRole('button',{name:new RegExp(sessionId)}).click();
     await button('确认绑定').click();
     await button('解除绑定').waitFor();
     const checkBinding=()=>page.evaluate(async()=>{const r=await fetch('/api/dfy-memory/panel/binding');return r.json()});
-    assert.ok((await checkBinding()).sessions.some(s=>s.id==='session-fixture-A'&&s.title==='圆子（测试）'));
+    assert.ok((await checkBinding()).sessions.some(s=>s.id===sessionId&&s.title==='圆子（测试）'));
     await text('圆子（测试）').waitFor();
     const binding=JSON.parse(fs.readFileSync(env.DFY_BINDING_FILE,'utf8'));
     const {fetchPromptBlock}=await import(pathToFileURL(path.join(bridge,'bridge-plugins','memory-injection','plugin.mjs')));
@@ -264,13 +306,14 @@ try{
     await logSearch.fill('');
     const panel=await page.locator('body').innerText();
     for(const value of [binding.grant,settingsToken,'勾勒天际线']) assert.ok(!panel.includes(value));
-    if(a1){
-      const {verify}=await import('./verify-chat-profile.mjs');
-      await verify({page,host,memory,config,unwrap,link});
+    if(a1||p3){
+      const {verify,verifyLoad}=await import('./verify-chat-profile.mjs');
+      if(backlog)await verifyLoad(page,config.dataRoot);
+      await verify({page,host,memory,config,unwrap,link,reconnect:outage?reconnect:null,p3:p3?bridge:null});
     }
-    unwrap(await host.workspace.archiveSession({sessionId:'session-fixture-A',stopActivity:true}),'archive');
+    unwrap(await host.workspace.archiveSession({sessionId,stopActivity:true}),'archive');
     assert.equal(JSON.parse(fs.readFileSync(env.DFY_BINDING_FILE,'utf8')).chatSessionId,null);
-    if(a1) assert.equal((await checkBinding()).bound,false);
+    if(a1||p3){if(a1)assert.ok(interrupted);assert.equal((await checkBinding()).bound,false);}
     else {
       await button('刷新会话').click();
       await text('未绑定').waitFor();
@@ -287,7 +330,7 @@ try{
   }
 }catch(e){
   const diagnostic=String(e.stderr||output).split(/\r?\n/).filter(l=>/error|not found|failed|unknown|invalid/i.test(l)&&!/token|key|credential|https?:|cookie|authoriz/i.test(l)).slice(-6);
-  console.error(e.stack?.split('\n').find(l=>l.includes('verify-dsh-profile.mjs:')));
+  console.error(e.stack?.split('\n').find(l=>/verify-(?:dsh-profile|personal)\.mjs:/.test(l)));
   console.error(e.name, String(e.message).split('\n')[0].replace(/https?:\S+/g,'[url]').slice(0,155),diagnostic.map(l=>l.slice(0,180)));
   process.exitCode=1;
 }finally{

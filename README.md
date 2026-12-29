@@ -2,11 +2,11 @@
 
 **0.16.0 开发中** · 给长期陪伴人格使用的本地记忆与成长数据层 · DeepSeek Harness（DSH）插件
 
-`dsh-dfy-memory` 为一个明确绑定的 DSH 聊天会话提供持续的数据和工具：有寿命的长期记忆、心情与好感、承诺、日记、对话归档、作品库、信箱、角色卡、未完事项和兴趣。它也可以接管提示词注入、自动维护，并在授权的独处时间里产生自己的想法。
+`dsh-dfy-memory` 为一个明确绑定的 DSH 聊天会话提供有寿命的长期记忆、心情与好感、承诺、日记、对话归档、作品库、个人档案库、信箱、角色卡、未完事项和兴趣。它也可以接管提示词注入、自动维护，并在授权的独处时间里产生自己的想法。
 
 数据全部保存在本机文件中，不使用数据库或向量索引。插件本体只负责数据和能力，QQ 收发由宿主或配套 QQ Bridge 负责。
 
-- **49 个 `dfy_*` 工具**：读写记忆与日常记录；`readOnlyTools: true` 时只注册其中的 17 个只读工具
+- **53 个 `dfy_*` 工具**：读写记忆与日常记录；`readOnlyTools: true` 时只注册其中的 19 个只读工具
 - **DSH 设置页**：「大肥鱼记忆」提供会话绑定、状态、注入、调参、独处、运行日志和数据目录管理
 - **会话隔离**：只有当前绑定的聊天会话能看到工具和注入内容
 - **可独立运行**：没有 Bridge 也能绑定会话、自注入、维护记忆和执行独处
@@ -50,7 +50,7 @@ npm run build:ui    # 修改 ui/ 后重新生成 client.js
 ## 快速开始
 
 1. 打开 DSH 的「设置 → 大肥鱼记忆」。初次使用处于未绑定状态，人格工具不会注册到任何会话。
-2. 在「选择会话」中按标题或完整会话 ID 搜索，核对 ID 后绑定目标聊天会话。重新加载目标会话后，49 个工具才会挂载到它。
+2. 在「选择会话」中按标题或完整会话 ID 搜索，核对 ID 后绑定目标聊天会话。重新加载目标会话后，53 个工具才会挂载到它。
 3. 需要插件自己把记忆等内容送给模型时，在「注入」页打开自注入，并在高级参数选择投递方式。只使用 DSH 时通常选择「按回合注入」；配套 Bridge 时默认由 Bridge 负责注入，避免双份注入。
 4. 希望自动淡忘、按天归档或独处时，在「记忆参数 → 维护」和「独处与兴趣」中选择执行方。插件执行独处会调用模型，需要单独明确授权。
 
@@ -71,7 +71,7 @@ DSH 直聊和 QQ 指向同一个会话时共用模型。插件不会更改 DSH �
 - **动态撤销**：换绑、解绑、绑定文件损坏、会话归档或被宿主删除后，旧授权立即失效；旧请求、待发送文本和在途独处结果也要重新核对绑定。A → B → A 会生成新的授权代次，不复用第一次 A 的凭据。
 - **执行时复核**：工具清单在会话级别挂载，工具执行入口再次读取可信 Agent 身份。换绑不会把旧会话的记忆、工具或待处理结果交给新会话。
 - **重新加载**：插件重载时会为仍然存在的已绑定 Agent 重新挂载工具并恢复自注入接线，不需要重建会话或重新绑定。会话标题只用于选择，授权只认完整会话 ID。
-- **只读工具模式**：`readOnlyTools: true` 只注册 `dfy_archive_get`、`dfy_archive_search`、`dfy_archive_stats`、`dfy_diary_list`、`dfy_diary_read`、`dfy_mail_list`、`dfy_mail_read`、`dfy_memory_recall`、`dfy_memory_stats`、`dfy_promises`、`dfy_role_diff`、`dfy_role_read`、`dfy_task_list`、`dfy_timeline`、`dfy_work_drafts`、`dfy_work_read`、`dfy_work_versions`。
+- **只读工具模式**：`readOnlyTools: true` 只注册 `dfy_archive_get`、`dfy_archive_search`、`dfy_archive_stats`、`dfy_diary_list`、`dfy_diary_read`、`dfy_mail_list`、`dfy_mail_read`、`dfy_memory_recall`、`dfy_memory_stats`、`dfy_personal_list`、`dfy_personal_read`、`dfy_promises`、`dfy_role_diff`、`dfy_role_read`、`dfy_task_list`、`dfy_timeline`、`dfy_work_drafts`、`dfy_work_read`、`dfy_work_versions`。
 - **边界**：绑定保护的是插件在 DSH 内的行为和自动归档来源；拥有本机磁盘读取权限的其他程序仍可直接读取文件。
 
 ## 功能
@@ -114,16 +114,39 @@ DSH 直聊和 QQ 指向同一个会话时共用模型。插件不会更改 DSH �
 
 ### 作品库
 
-作品库按项目组织文字与图片，项目下只有一个 `drafts/` 草稿箱和一个 `archive/` 历史版本区。`dfy_work_project` 创建和管理项目，作品保存前必须先有项目；子分类/层级通过 `path` 自由指定。
+作品库的分类由插件固定。初始化只创建 `text/` 和 `image/` 及各自的 `projects.json`。其余分类第一次建项目、保存或按分类列出时创建。全库总览、统计和对账不会创建额外分类。
 
-- **写作流程**：`dfy_work_draft` 存草稿，`dfy_work_drafts` 查看或清理草稿，`dfy_work_finalize` 取最新草稿定稿，`dfy_work_save` 保存文字作品，`dfy_work_image` 收藏图片（只复制文件）。`dfy_work_save` / `dfy_work_finalize` 在指定项目内不传子分类时，沿用同名作品所在位置。
+| 分类 | 扩展名 | 保存参数 |
+| --- | --- | --- |
+| 文本 `text`（默认） | .md | `text` |
+| 图片 `image` | .png .jpg .jpeg .webp | `source` |
+| 代码 `code` | .py .js .mjs .cjs .ts .sh | `text` 和 `ext` |
+| 音频 `audio` | .mp3 .wav .flac .ogg .m4a | `source` |
+| 视频 `video` | .mp4 .mov .webm .mkv | `source` |
+| 数据 `data` | .json .csv .tsv .yaml .yml .txt | `text` 和 `ext` |
+
+用 `dfy_work_project(action="create", category="code", name="练习")` 在分类内自由建项目，再用 `dfy_work_save(category="code", project="练习", title="示例", ext=".py", text="print(1)")` 保存。代码和数据按 UTF-8 原样写入，不执行。省略 `ext` 时从标题后缀推断。媒体从 `source` 指定的文件复制。每个项目有自己的 `drafts/` 和 `archive/`，用 `sub` 指定项目内的子目录。
+
+- **写作流程**：`dfy_work_draft` 存草稿，`dfy_work_drafts` 查看或清理草稿，`dfy_work_finalize` 取最新草稿定稿，`dfy_work_save` 保存六类作品，`dfy_work_image` 收藏图片（只复制文件）。`dfy_work_save` / `dfy_work_finalize` 在指定项目内不传子分类时，沿用同名作品所在位置。
 - **版本管理**：同名再存会把当前稿收入该项目的历史版本；`dfy_work_archive` 手动归档当前稿，`dfy_work_versions` 查看历史，`dfy_work_restore` 还原指定版本并自动归档当前稿。草稿清理也只是把旧草稿移入历史版本区。
 - **整理**：`dfy_work_move` 批量移动作品/草稿/归档到项目或类型根目录，目标重名可选 `skip`、`overwrite`（先归档挡路文件）或 `rename`。
 - **总览与对账**：`dfy_works` 支持当前稿、草稿、归档、未归类散件、项目总览，以及检查索引与磁盘差异并修复。路径是草稿/归档归属的准绳，索引和磁盘失配可被发现和修正。
 
+### 个人档案库
+
+只收录她本人的自我认知（`identity`）、形象设定（`appearance`）、自述人设卡与角色卡（`cards`）、给自己的笔记（`notes`）。首次保存时在数据根目录下建立 `persona/`。允许按需建立子目录。自述卡的首选标记仅供查找。P2 起形象分类只新增图片，图注用 `description`，旧文字可回读、恢复。
+
+- 用 `dfy_personal_save` 指定 `category`、`title` 和 `text` 新建文字。形象图可用作品库的图片相对路径 `workFile`。修改时传 `id` 和 `expectedVersion`，可以单独修订图片说明。重复保存相同内容不增加版本。
+- 用 `dfy_personal_list` 按分类或标题查找，传 `id` 列出历史。用 `dfy_personal_read` 查看当前或指定版本，按 `next` 续读。图片返回说明和引用，模型不会收到原图。用 `dfy_personal_manage` 建子目录、移动、改名、标记形象、选择自述卡或恢复旧版。恢复会生成新版。
+- 在「数据目录 → 个人档案库 → 从作品库导入」勾选作品或选择本地设定图，按批次指定分类和子目录，核对预览后确认复制。同一项目的同名历史稿与当前稿可手动合并。作品原件仍会按原规则参与统计、最近作品提示和时间线。
+- 档案不参与遗忘、自动注入、近况或人格成长。主动读取的工具结果可进入当前模型上下文和宿主历史。文件按本机权限保存，备份时请包含整个 `persona/`，避免手工覆盖当前文件或索引。详见[使用限制和离线恢复](docs/m8-p1.md)。
+
 ### 角色卡、未完事项与时间线
 
-- **角色卡**：配套 Bridge 提供当前角色卡时，`dfy_role_read` 读取全文和分节，`dfy_role_diff` 显示自上次查看后的改动，`dfy_role_write` 只允许重写「我现在的样子」这一节，并保留备份与修改记录。其他章节仍由人类维护。
+- **插件角色卡（P2～P4 开发版）** 在「角色卡」页新建，或预览 Bridge 当前卡后明确复制。各节默认用户专属，可逐节授权、暂停自主修改、比较版本和恢复。插件「角色卡注入」默认关闭，Bridge「人格与角色」的注入默认开启。双开时 Bridge 优先。开关仅影响之后的聊天投递。
+- **工具目标已变更**。`dfy_role_read` 读取当前插件卡、授权章节及历史。`dfy_role_diff` 用当前 `version` 和历史 `revision` 比较。`dfy_role_write` 需当前 `version` 和章节 `section` ID，传 `text` 修改正文或传 `revision` 仅恢复该节。未建卡请先在面板创建。插件不再直接改写 Bridge 卡。
+- **发布自述卡** 用 `dfy_role_diff` 预览授权章节、指定版本正文和设定图关联。确认后用 `dfy_role_write` 带预览校验值提交。保存草稿、设首选或恢复档案都不会自动发布。详见[操作与回退](docs/m8-role-cards.md)。
+- **数据备份** 请一并保存数据根下的 `state/plugin-roles/` 和 `persona/`。卡库与备份含明文。Bridge 自有改卡工具需单独授权，见 [P2 开发与验收](docs/m8-role-cards.md)。
 - **未完事项**：`dfy_task_pause` 暂存做到一半的事，`dfy_task_close` 以 `done` 或 `dropped` 收尾（移入历史而非删除），`dfy_task_list` 查看仍挂着的事项。挂起够久的事项可被提醒重新看到。
 - **时间线**：`dfy_timeline` 按日期只读汇总私聊活动、日记、作品、信箱以及可获得的 B 站值班日报，方便回看一天做了什么。
 
@@ -207,7 +230,8 @@ selfInject:
 | --- | --- |
 | 大肥鱼状态 | 当前心情、多感受与精力、表达提示；长期记忆总量与分层占比、承诺、今日日记、作品库、信箱概况 |
 | 独处与兴趣 | 独处资格、今日额度、暂停/恢复、下次预计与重试时间；近况与兴趣、成长与手记（含分页）、独处设置（执行方、联系策略、分享等） |
-| 数据目录 | 查看数据根目录及来源，浏览目录、打开文件夹、调整数据位置 |
+| 数据目录 | 查看数据根目录及来源，浏览目录、打开文件夹、调整数据位置、选择资料导入个人档案库 |
+| 角色卡 | 管理注入开关、发布来源、插件卡、章节授权、版本差异、恢复与一次性复制预览 |
 | 记忆参数 | 注入方式与预算、记忆寿命、自动维护执行方和检查间隔 |
 | 注入 | 自注入开关、投递方式、内容块与高级匹配参数、状态诊断 |
 | 运行日志 | 搜索接口/工具/追踪 ID，只看失败和拒绝，分页查看 |
@@ -242,6 +266,7 @@ runtimeLog:
 ├── diary/             私人日记，按日期分文件
 ├── state/             情绪 emotion.json/.md、承诺、设置、自主状态、运行日志等
 ├── works/             作品库（text/、image/，按项目分草稿、定稿与历史版本）
+├── persona/          个人档案库（identity/、appearance/、cards/、notes/、versions/、index.json）
 ├── mailbox/           给执行者的信箱
 ├── context/           按天的对话窗口与摘要
 └── archive/           对话原始记录与归档数据
@@ -276,7 +301,7 @@ memoryDir: D:/my/dsh-data/memory
 | `personaId` | 人格标识，默认 `default`，应与人数据及 Bridge 侧一致 |
 | `ownerId` | 好感度默认对象标识；未指定时尝试从 Bridge 的 `ownerQQ` 读取。它只用于默认 `who`，不是授权凭据 |
 | `bridgeConfig` | Bridge 配置文件路径；`false` 完全禁用自动发现，纯 DSH 可使用 |
-| `readOnlyTools` | `true` 时只注册 17 个只读工具，工具隐藏而非仅执行时报错 |
+| `readOnlyTools` | `true` 时只注册 19 个只读工具，工具隐藏而非仅执行时报错 |
 | `emotionMode` | `legacy` 单一心情（默认）或 `multi` 多感受与精力 |
 | `runtimeLog` | `enabled`、`maxBytes`、`backups` |
 | `selfInject` | 自注入开关、投递方式、排序、刷新、匹配与内容块 |
@@ -329,6 +354,7 @@ autonomy:
 | 情绪与关系 | `dfy_mood` `dfy_mood_trend` `dfy_mood_search` `dfy_affinity` `dfy_promise` `dfy_promises` `dfy_promise_drop` | 记录/查询心情与好感，管理承诺与到点提醒 |
 | 对话与搜索 | `dfy_context_list` `dfy_context_get` `dfy_context_raw` `dfy_context_search` `dfy_context_summarize` `dfy_context_digest` | 按天窗口、原始记录、跨天搜索、日摘要与周月摘要 |
 | 作品库 | `dfy_works` `dfy_work_project` `dfy_work_draft` `dfy_work_drafts` `dfy_work_finalize` `dfy_work_save` `dfy_work_image` `dfy_work_read` `dfy_work_versions` `dfy_work_restore` `dfy_work_archive` `dfy_work_move` | 项目、草稿、定稿、图片、历史版本、还原、移动、总览与对账 |
+| 个人档案库 | `dfy_personal_list` `dfy_personal_read` `dfy_personal_save` `dfy_personal_manage` | 本人资料、设定图、自述卡、私人笔记与版本恢复 |
 | 个人记录 | `dfy_role_read` `dfy_role_diff` `dfy_role_write` `dfy_task_pause` `dfy_task_close` `dfy_task_list` `dfy_timeline` | 角色卡阅读/变更/限区编辑，未完事项，日程时间线 |
 
 工具的实际参数、默认值与返回结构以 `index.js` 及各 `lib/tools-*.js` 注册的定义为准。`dfy_works(kind="check", repair=true)` 用于修复索引与磁盘的失配；其余写工具都会在执行前验证当前会话绑定与只读配置。
@@ -367,6 +393,7 @@ const todayDiary = facade.diary.status();
 | `npm run test:dsh` | 用本机 DSH 模块验证真实 Cordis/Agent/Tool 作用域与绑定 |
 | `npm run test:settings` | 使用本机 DSH WebServer 与 React 验证设置页 |
 | `npm run test:profile` | 在临时 DSH Web profile 中做完整集成验证 |
+| `npm run test:personal` | 独立验证个人档案库，禁用 Bridge 自动发现并拦截配套模块访问。使用 Node 22.15+ 或 24、本机 DSH、无头 Edge 和虚构数据，详见 [P1](docs/m8-p1.md) |
 
 需要覆盖配套 Bridge 协议时，将 `TEST_QQ_BRIDGE` 指向配套源码目录再运行测试；找不到时不会接触真实 QQ 或正式数据。测试默认只使用临时目录、虚构会话、模拟模型与回环地址，不发起计费请求，不发送 QQ 消息。设置页源码、样式与前端回归约定见 [ui/AGENTS.md](ui/AGENTS.md)，后端协作约定见 [lib/AGENTS.md](lib/AGENTS.md)。
 
@@ -376,7 +403,7 @@ const todayDiary = facade.diary.status();
 index.js                 DSH 插件入口：路径、绑定、工具挂载、自注入、维护、独处与 HTTP 路由
 lib/memory-store.js      长期记忆：分层、寿命、模糊、检索、召回强化、归档
 lib/emotion.js           心情与关系；lib/feelings.js 多感受与精力快照
-lib/tools-*.js           49 个工具的 schema 与薄封装；register-tools.js 统一注册与只读过滤
+lib/tools-*.js           53 个工具的 schema 与薄封装；register-tools.js 统一注册与只读过滤
 lib/session-binding.js   会话 ID 授权、代次、撤销与作用域挂载
 lib/memory-facade.js     数据层统一门面
 lib/window.js           对话窗口与摘要；chatlog.js 日志解析；daily-archive.js 按天归档
