@@ -10,6 +10,7 @@ import { listenChat } from './lib/chat-listener.js';
 import { createMaintenance } from './lib/maintenance.js';
 import { createSolitude } from './lib/solitude.js';
 import { createDailyDiary } from './lib/daily-diary.js';
+import { createStateOverviewWriter } from './lib/state-overview-writer.js';
 import { handleApi, looksLikeBridgeConfig } from './lib/webapi.mjs';
 import { TUNING_SPEC, TUNING_DEFAULTS, toCfg } from './lib/tuning.js';
 import { bindingOptions, createPluginSettings } from './lib/plugin-settings.js';
@@ -43,6 +44,7 @@ export function apply(ctx, config = {}) {
 
   const binding = createBinding(bindingOptions(ctx,config,paths));
   const facade = createMemoryFacade(paths, { cfgProvider, bridgeConfig, bridgeRoot:bridgeConfig ? path.dirname(bridgeConfig) : "", binding, autonomy:config.autonomy,
+    chatJournal:config.chatJournal===true,
     emotionMode:config.emotionMode,owner:settings.owner,readOnlyTools:config.readOnlyTools });
 
   if (config.enabled === false) {
@@ -59,16 +61,12 @@ export function apply(ctx, config = {}) {
   let listener;
   const archive=config.chatJournal===true && config.readOnlyTools!==true;
   if(archive)ctx.inject?.(['agents'],host=>{
-    const active=listenChat({host,binding,file:path.join(paths.stateDir,'chat-journal.sqlite'),trace});
+    const active=listenChat({host,binding,file:path.join(paths.stateDir,'chat-journal.sqlite'),trace,
+      chatQQOwner:config.chatQQOwner});
     listener=active;
     return ()=>{if(listener===active)listener=undefined;active.stop();};
   });
   let sessionDirectory;
-  let modelHost;
-  ctx.inject?.(['sessionController','agents','llm','workspaceRegistry'],host=>{
-    modelHost=host;
-    return ()=>{if(modelHost===host) modelHost=undefined;};
-  });
   ctx.inject?.(['sessionController','workspaceRegistry','sessionQuery'], host => {
     const archived = () => new Set(host.workspaceRegistry.archivedSessionIds);
     const revokeArchived = (ids = archived()) => {
@@ -113,9 +111,14 @@ export function apply(ctx, config = {}) {
   ctx.effect?.(()=>()=>trace('stop'));
   let registered = [];
   ctx.effect?.(()=>binding.detachAll);
-  const maintenance=createMaintenance({stateDir:paths.stateDir, binding, tuning:settings.tuning,
+  const maintenance=createMaintenance({stateDir:paths.stateDir, binding, tuning:settings.tuning,chatJournal:archive,
     facade, trace, readOnly:config.readOnlyTools===true, log:msg=>log('[dfy-memory] '+msg)});
   ctx.effect?.(maintenance.start);
+  const overviewWriter=config.readOnlyTools===true?null:createStateOverviewWriter({
+    stateDir:paths.stateDir,binding,emotionMode:config.emotionMode,readOnly:false,
+    log:msg=>log('[dfy-memory] '+msg),
+  });
+  if(overviewWriter) ctx.effect?.(()=>overviewWriter.start());
   let solitude, storedHost;
   ctx.inject?.(['workspaceRegistry','sessionPersistence','sessionController'],host=>{
     storedHost=host;
@@ -206,13 +209,14 @@ export function apply(ctx, config = {}) {
         },
       });
       const hub = {
+        chatQQ:archive && config.chatQQOwner ? batch=>listener?.receive(batch):undefined,
+        chatQQOwner:config.chatQQOwner,
         chatOrigin:archive?evidence=>{
           if(!listener)throw Error('Chat listener unavailable');
           return listener.register(evidence);
         }:undefined,
         trace,readOnly:config.readOnlyTools===true,
         listSessions: () => sessionDirectory?.(),
-        modelHost: () => modelHost,
         panelAdmission: (req, peer) => {
           // 新版 DSH 在路由分发前认证，并把身份作为第三个参数传给 handler。
           if (peer !== undefined) {
@@ -244,6 +248,7 @@ export function apply(ctx, config = {}) {
         owner: settings.owner,
         tuning: settings.tuning,
         maintenance,
+        pauseStateOverview:overviewWriter?value=>overviewWriter.pause(value):undefined,
         solitude:()=>solitude,
         spec: () => TUNING_SPEC,
         defaults: () => TUNING_DEFAULTS,

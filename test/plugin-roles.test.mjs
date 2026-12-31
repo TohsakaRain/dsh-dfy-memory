@@ -26,6 +26,39 @@ function fixture(t){
 }
 const body='new text '.repeat(8).trim();
 
+test('P6 second section requires a current explicit grant and re-read without restart',t=>{
+  const {panel,tool,f}=fixture(t);
+  const name='fixture';
+  const initial=panel({action:'create',version:panel({action:'read'}).version,name,
+    sections:['one','two'].map(title=>({title,text:'original',editable:false}))});
+  const read=()=>tool({action:'read'});
+  const first=read();
+  assert.equal(first.card.id,initial.card.id);
+  assert.ok(first.card.sections.every(s=>!s.editable));
+  const write=(snapshot,n=1)=>tool({action:'write',version:snapshot.version,
+    section:snapshot.card.sections[n].id,text:body});
+  assert.match(write(first).error,/章节未授权/);
+  const draft=f.personal.save({category:'cards',title:name,text:body}).item;
+  assert.ok(f.personal.manage({action:'prefer',id:draft.id,expectedVersion:1}).ok);
+  assert.equal(read().version,first.version);
+  const edit=editable=>{
+    const {version,card}=read();
+    const sections=card.sections.map((s,i)=>({...s,editable:i===1 && editable}));
+    assert.ok(panel({action:'edit',version,name,sections}).ok);
+  };
+  edit(true);
+  assert.match(write(first).error,/重新读取/);
+  const allowed=read();
+  assert.deepEqual(allowed.card.sections.map(s=>s.editable),[false,true]);
+  assert.match(write(allowed,0).error,/章节未授权/);
+  assert.ok(write(allowed).ok);
+  const saved=read();
+  assert.equal(saved.card.sections[1].text,body);
+  edit(false);
+  assert.match(write(saved).error,/重新读取/);
+  assert.match(write(read()).error,/章节未授权/);
+});
+
 test('P5 explicit Markdown mapping round-trips grouped headings without granting edits',t=>{
   const {panel,tool}=fixture(t);
   const sections=[[1,'title','intro'],[2,'group',''],[3,'detail','text'],[2,'last','end']]

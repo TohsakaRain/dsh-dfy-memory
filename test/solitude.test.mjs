@@ -21,7 +21,7 @@ function setup(t,options={}) {
   const route={provider:'fixture',model:'example',secret:'omit'};
   const session={id:'chat',requestHeader:()=>({config:route})};
   const agent={id:'chat',status:'idle',session,inbox:{hasPending:false}};
-  const host={agents:{get:id=>id==='chat'?agent:null},sessions:{prepare(){ }},llm:{stream(){ }}};
+  const host={agents:{get:id=>id==='chat'?agent:null},sessions:{get:()=>null,prepare(){ }},llm:{stream(){ }}};
   const choose=mode=>a.executor({mode,revision:a.status().revision,bindingRevision:binding.read().revision,confirm:true});
   let calls=0;
   const worker=createSolitude({clock,binding,autonomy:a,host,
@@ -388,6 +388,30 @@ test('session setup, stream and bad decision are distinguished',async t=>{
     assert.equal(f.a.status().count,count);
     assert.equal(f.logs.at(-1).reason,detail);
   }
+});
+
+test('prepareStep accompanies only construction failures in the worker trace',async t=>{
+  const logs=[];
+  const f=setup(t,{request:requestReflection,trace:(_,row)=>logs.push(row)});
+  f.host.sessions={get:()=>null,prepare:()=>{throw Error('SECRET-PREPARE')}};
+  f.choose('run');
+  f.advance(31);
+  await f.worker.tick();
+  assert.equal(logs.at(-1).reason,'session-prepare');
+  assert.equal(logs.at(-1).prepareStep,'legacy');
+  assert.equal(f.a.overview().history[0].detail,'session-prepare');
+  assert.equal('prepareStep' in f.a.overview().history[0],false);
+  assert.doesNotMatch(JSON.stringify(logs),/SECRET-PREPARE/);
+  f.advance(5);
+  f.host.sessions.prepare=(id,{meta})=>{
+    let message;
+    return {id,header:meta,append:(key,value)=>{if(key==='user/message')message=value;},
+      deriveMessages:()=>[message]};
+  };
+  f.host.llm.stream=async function*(){throw Error('SECRET-MODEL')};
+  await f.worker.tick();
+  assert.equal(logs.at(-1).reason,'model-stream');
+  assert.equal('prepareStep' in logs.at(-1),false);
 });
 
 function waitTurn(t,config={}) {

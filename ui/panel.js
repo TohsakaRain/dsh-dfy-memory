@@ -35,8 +35,7 @@ function Header({connection, refresh, settings, busy}) {
     h('h2',null,'大肥鱼记忆'),
     h('code',{className:'dfy-version'},'v'+DFY_VERSION),
     h('div',{className:'dfy-service'},
-      h('span',{role:'status',title:'插件状态与目录接口','data-state':connection},status[connection]),
-      h('code',{title:'当前设置接口未返回模型名称'},icon('Cpu',14),'模型未提供')),
+      h('span',{role:'status',title:'插件状态与目录接口','data-state':connection},status[connection])),
     h('button',{type:'button',style:S.btn,title:'记忆参数','aria-label':'打开记忆设置',onClick:settings},icon('Settings')),
     h('button',{type:'button',style:S.btn,title:'刷新状态与目录','aria-label':'刷新',disabled:busy||connection==='loading',onClick:refresh},icon('RefreshCw')));
 }
@@ -59,17 +58,19 @@ function Settings({jget,jpost,initial}) {
   const [err, setErr] = React.useState('');
   const [msg, setMsg] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [rolesBusy, setRolesBusy] = React.useState(false);
+  const allBusy = busy || rolesBusy;
   const flash = (text) => { setMsg(text); setTimeout(() => setMsg(''), 6000); };
 
   // 草稿随面板保留，切换标签只改变当前渲染的页面。
   const shared = {tab, jget, jpost, setErr, setMsg, flash};
   const overview = useOverview(shared);
   const {state, info, load} = overview;
-  const {openDir, renderDir} = useDirectory({...shared, busy, setBusy}, overview);
+  const {openDir, renderDir} = useDirectory({...shared, busy:allBusy, setBusy}, overview);
   const renderTuning = useTuning(shared);
   const {renderInject, invalidateInjection} = useInjection(shared);
 
-  const renderRoles=useRoles({...shared,busy,setBusy});
+  const {renderRoles,onBindingSnapshot}=useRoles({...shared,initial,busy:allBusy,setBusy:setRolesBusy});
   const pages = {
     roles:renderRoles,
     status: () => h(Status, {state}),
@@ -81,8 +82,8 @@ function Settings({jget,jpost,initial}) {
     about: () => h(About, {info, openDir}),
   };
   return h(React.Fragment,null,
-    h(Header,{connection:overview.connection,refresh:load,settings:()=>setTab('tuning'),busy}),
-    h(Binding, {initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection}),
+    h(Header,{connection:overview.connection,refresh:load,settings:()=>setTab('tuning'),busy:allBusy}),
+    h(Binding, {initial, jget, jpost, busy:allBusy, setBusy, setErr, flash, invalidateInjection, onBindingSnapshot}),
     h('nav',{className:'dfy-tabs','aria-label':'记忆插件'},
       TABS.map(([k,label],i)=>h('button',{
         key:k,type:'button','aria-pressed':tab===k,onClick:()=>setTab(k),

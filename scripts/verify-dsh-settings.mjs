@@ -18,6 +18,8 @@ const {SystemPrompt}=load('@deepseek-ai/dsh-system-prompt');
 const {ToolRuntime}=load('@deepseek-ai/dsh-tools');
 const {chromium}=createRequire(path.resolve(process.env.TEST_DSH_DESKTOP||path.join(home,'profiles','desktop'),'package.json'))('playwright-core');
 const assets=path.join(modules,'@deepseek-ai','dsh-web-frontend','dist','assets');
+const reactDir=path.join(modules,'@deepseek-ai','dsh-client-ui-react','lib');
+const splitReact=fs.existsSync(path.join(reactDir,'client.react-dom-client.js'));
 const files=fs.readdirSync(assets).filter(n=>/^(index|vendor)-[\w-]+\.js$/.test(n));
 const index=files.find(n=>n.startsWith('index-'));
 assert.ok(index,'缺少 DSH 前端入口');
@@ -31,6 +33,10 @@ try{
   process.env.DFY_SETTINGS_TOKEN=randomUUID();
   fs.writeFileSync(cfg.bridgeConfig,JSON.stringify({role:{},memory:{dir:path.join(cfg.dataRoot,'memory')}}));
   await ctx.plugin(WebServer,{host:'127.0.0.1',port:0});
+  if(SystemPrompt.inject?.includes('sessionProjections')){
+    await ctx.plugin(load('@deepseek-ai/dsh-session-data').SessionDataService);
+    await ctx.plugin(load('@deepseek-ai/dsh-session-projection').SessionProjectionRegistry);
+  }
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(ToolRuntime);
   const fixture={sessionId:'fixture-chat-A',projections:{values:{title:'圆子（测试）'}}};
@@ -39,6 +45,15 @@ try{
   ctx.reflect.provide('sessionQuery',{listSessions:async()=>['fixture-chat-A','fixture-chat-B'].map(id=>({header:{id}}))});
   await ctx.plugin(plugin,cfg);
   const origin=ctx.webServer.getOrigin();
+  // The isolated 0.4 WebServer requires an owner peer even for fixture assets.
+  const fixtureKey=randomUUID();
+  if(typeof ctx.webServer.authorize==='function'){
+    ctx.on('webserver/authorize',request=>{
+      if(request.headers['x-fixture']!==fixtureKey ||
+        (request.headers.origin && request.headers.origin!==origin))return {kind:'deny',status:403};
+      return {kind:'allow',peer:{principal:{kind:'owner'},signal:request.signal}};
+    });
+  }
   // 这个最小宿主只有 WebServer。完整宿主认证另由 verify-dsh-profile 验证。
   ctx.reflect.provide('connection',{requestRejection(req){
     if(req.headers.origin && req.headers.origin!==origin) return 403;
@@ -48,11 +63,26 @@ try{
     res.setHeader('content-type',mime+'; charset=utf-8');res.end(body);
   }});
   for(const file of files) serve('/'+file,'text/javascript',fs.readFileSync(path.join(assets,file)));
+  const chunks=splitReact?fs.readdirSync(reactDir).filter(f=>/^client[.\w-]*\.js$/.test(f)):[];
+  for(const file of chunks)serve('/react/'+file,'text/javascript',fs.readFileSync(path.join(reactDir,file)));
   serve('/client.js','text/javascript',fs.readFileSync(new URL('../client.js',import.meta.url)));
   serve('/settings-test','text/html',`<!doctype html><meta charset="utf-8"><div id="root" hidden></div><div id="panel"></div>
     <script>
     window.__ModuleLoader__={
-      load(module){this.module=module},
+      chunks:new Map(),
+      load(module){
+        if(module.chunk)this.chunks.set('./'+module.chunk,module.factory);
+        else if(module.provides)this.provides=module.provides;
+        else this.module=module;
+      },
+      mountReact(){
+        const cache=new Map();
+        const load=id=>{
+          if(!cache.has(id))cache.set(id,this.chunks.get(id)(load));
+          return cache.get(id);
+        };
+        this.create({staticModules:Object.fromEntries(['react','react-dom/client'].map(id=>[id,this.provides[id](load)]))});
+      },
       create({staticModules}){
         const plugin=this.module.factory(id=>staticModules[id]);
         const root=staticModules['react-dom/client'].createRoot(document.getElementById('panel'));
@@ -64,10 +94,13 @@ try{
         return {manifest:{plugins:[{id:'fixture',immediately:true}]},prefetch:()=>new Promise(()=>{})};
       }
     };
-    </script><script src="/client.js"></script><script type="module" src="/${index}"></script>`);
+    </script><script src="/client.js"></script>${splitReact?
+      chunks.map(f=>'<script src="/react/'+f+'"></script>').join('')+'<script>window.__ModuleLoader__.mountReact()</script>':
+      '<script type="module" src="/'+index+'"></script>'}`);
   browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});
-  if(process.argv.includes('--m0')) await (await import('./m0-ui.mjs')).measure({browser,origin,cfg});
-  const page=await browser.newPage({viewport:{width:1000,height:820}});
+  const extraHTTPHeaders={'x-fixture':fixtureKey};
+  if(process.argv.includes('--m0')) await (await import('./m0-ui.mjs')).measure({browser,origin,cfg,extraHTTPHeaders});
+  const page=await browser.newPage({viewport:{width:1000,height:820},extraHTTPHeaders});
   page.setDefaultTimeout(6000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.name+': '+e.message.slice(0,150)));

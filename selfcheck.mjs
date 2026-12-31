@@ -920,26 +920,16 @@ console.log('\n[10b] 摘要底稿必须是原声');
     ok(/猜的当真/.test(noRaw) || /硬写/.test(noRaw), '说清为什么不能凭印象写');
   }
 
-  // ⭐ 2026-12-01：视角提醒改成「别把自己写成『她』」。
-  //    原来判定是反的（「我」出现得多就提醒"像日记，该用第三人称"），
-  //    老大 12-01 定了新规则：纪要用「我」和「老大」，第三人称才是错的。
-  const povBad = textOf2(await reg2.get('dfy_context_summarize').execute({
-    day: day2,
-    text: '【纪要】她写了第八回，他指出问题，她认了。她当天写了三回，他让她停手。「原话」',
-  }));
-  ok(/写成了「她」/.test(povBad), '第三人称写自己 → 提醒（方向已改）', povBad.slice(-140));
-
-  const povGood = textOf2(await reg2.get('dfy_context_summarize').execute({
-    day: day2,
-    text: '【纪要】我写了第八回，老大指出问题，我认了。我当天写了三回，老大让我停手。「原话」',
-  }));
-  ok(!/写成了「她」/.test(povGood), '用「我 + 老大」不再误报');
-
-  const povHe = textOf2(await reg2.get('dfy_context_summarize').execute({
-    day: day2,
-    text: '【纪要】我感觉他今天有点累，我想让他早点睡。我也觉得他该歇歇了。「原话」',
-  }));
-  ok(/「老大」这个词一次都没出现/.test(povHe), '只写「他」不写「老大」→ 提醒', povHe.slice(-120));
+  // M9：摘要不再指定称呼，也不按词频提醒或改写；材料里的称呼与第三人称原样保留。
+  for (const [label, sample] of [
+    ['第三人称样本', '【纪要】她写了第八回，他指出问题，她认了。她当天写了三回，他让她停手。「原话」'],
+    ['我 + 材料称呼', '【纪要】我写了第八回，阿岚指出问题，我认了。我当天写了三回。小林说他会先检查。「原话」'],
+    ['我 + 旧称呼', '【纪要】我写了第八回，老大指出问题，我认了。我当天写了三回，老大让我停手。「原话」'],
+  ]) {
+    const saved = textOf2(await reg2.get('dfy_context_summarize').execute({ day: day2, text: sample }));
+    ok(saved.startsWith('压好了'), label + ' 仍按原规则保存', saved.slice(0, 30));
+    ok(!/提醒|这个词一次都没出现|写成了/.test(saved), label + ' 不再追加称呼提醒', saved.slice(-120));
+  }
 
   // 全量优先：同一天两种形态并存时，get 给全量，且不带「不是原声」那句
   // （窗口滚动正常情况下一天只会留一种；这里显式造两份来验证优先级）
@@ -1985,7 +1975,6 @@ console.log('\n[1129] 角色卡三件套 / 压缩提醒 / 未完成事项 / 时�
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);
-
 
 
 

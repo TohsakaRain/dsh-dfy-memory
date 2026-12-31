@@ -10,7 +10,8 @@ export async function preview(port=0,offline=false){
     bundle:true,minify:true,write:false,platform:'browser',define:{'process.env.NODE_ENV':'"production"'},
   });
   const html='<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    +'<title>大肥鱼记忆 · 独立预览</title><style>body{font:13px system-ui;background:#f4f4f5;margin:24px auto;padding:0 12px;color:#18181b}button,input,select{font:inherit}aside{color:#71717a;font-size:11px;text-align:center;margin:14px auto}</style>'
+    +'<title>大肥鱼记忆 · 独立预览</title><style>body{font:13px system-ui;background:#f4f4f5;margin:24px auto;padding:0 12px;color:#18181b}button,input,select{font:inherit}aside{color:#71717a;font-size:11px;text-align:center;margin:14px auto}'
+    +'@media(prefers-color-scheme:dark){body{background:#111113;color:#f4f4f5}aside{color:#a1a1aa}}</style>'
     +'<main id="panel"></main><aside>本地预览 · 全部为虚构数据，刷新后重置</aside><script src="/host.js"></script><script src="/client.js"></script></html>';
   if(offline){
     const inline=js=>'<script>'+js.replaceAll(/<\/script/gi,'<\\/script')+'</script>';

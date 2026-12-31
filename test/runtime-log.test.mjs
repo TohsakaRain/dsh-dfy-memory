@@ -62,6 +62,25 @@ test('bounded rotation, restart, disabled and failed writes',t=>{
   bad('http');bad('tool');
   assert.equal(warnings,1);
 });
+test('M9 prepareStep is kept only for reflect session-prepare errors and whitelisted values',t=>{
+  const dir=temp(t),log=createRuntimeLog(dir,'memory');
+  log('autonomy',{source:'reflect',result:'error',reason:'session-prepare',prepareStep:'resolve',routeSource:'stored'});
+  log('autonomy',{source:'reflect',result:'error',reason:'session-prepare',prepareStep:'private-step',routeSource:'stored'});
+  log('autonomy',{source:'other',result:'error',reason:'session-prepare',prepareStep:'resolve'});
+  log('autonomy',{source:'reflect',result:'ok',reason:'session-prepare',prepareStep:'resolve'});
+  log('autonomy',{source:'reflect',result:'error',reason:'model-stream',prepareStep:'resolve'});
+  log('autonomy',{source:'reflect',result:'error',reason:'session-prepare',prepareStep:'constructor'});
+  log('http',{source:'reflect',result:'error',reason:'session-prepare',prepareStep:'resolve'});
+  const raw=fs.readFileSync(path.join(dir,'memory.jsonl'),'utf8');
+  const rows=raw.trim().split('\n').map(line=>JSON.parse(line));
+  assert.equal(rows.length,7);
+  assert.equal(rows[0].prepareStep,'resolve');
+  assert.equal(rows[0].reason,'session-prepare');
+  assert.equal(rows[0].routeSource,'stored');
+  assert.ok(rows.slice(1).every(row=>!('prepareStep' in row)));
+  assert.doesNotMatch(raw,/private-step|constructor/);
+});
+
 test('only controlled metadata survives, including denied and throwing tools',async t=>{
   const dir=temp(t),trace=createRuntimeLog(dir,'memory');
   const secret='private-fixture';

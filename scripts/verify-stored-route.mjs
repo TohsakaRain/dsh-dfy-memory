@@ -13,8 +13,12 @@ export function probe(ctx,config) {
         const {createAutonomy}=await load('autonomy');
         const {createSolitude}=await load('solitude');
         const id='fixture-'+randomUUID();
-        const session=host.sessions.prepare(id,{meta:{cwd:config.dataRoot}});
-        const writer=await host.sessionPersistence.create(session.header);
+        // Only the synthetic bound chat needs a writer. Private requests below
+        // use the plugin's normal, detached session constructor.
+        const meta={cwd:config.dataRoot};
+        const data=await host.get('sessionData')?.create(id,meta);
+        const session=data?host.sessions.prepare(data,{mode:'create'}):host.sessions.prepare(id,{meta});
+        const writer=data??await host.sessionPersistence.create(session.header);
         const detach=host.sessions.enter(session);
         try {
           host.sessions.announce(session);
@@ -24,7 +28,9 @@ export function probe(ctx,config) {
           session.append('step/end',{turn:1,step:1});
           session.append('turn/end',{turn:1,reason:{kind:'completed'}});
           session.append('model/selection',{provider:'fixture',model:'pending'});
-          await writer.flush();
+          // Live events already flow through the 0.4 persistence listener.
+          // SessionData.flush is only for the prefix buffered before entry.
+          if(!data)await writer.flush();
         } finally {detach();await writer.close();}
         report.unloaded=!host.sessions.get(id) && !host.agents.get(id);
         report.persisted=!!(await host.sessionPersistence.stat(id));
@@ -35,14 +41,17 @@ export function probe(ctx,config) {
         const clock=()=>now;
         const autonomy=createAutonomy({stateDir,binding,clock});
         autonomy.executor({mode:'run',confirm:true,bindingRevision:1,revision:0});
-        const worker=createSolitude({host:{sessions:host.sessions,agents:host.agents,llm:{stream(){throw Error('unused');}}},
-          stored:()=>host,binding,clock,autonomy,request:async(_,route)=>{
-            report.selected=route.provider==='fixture' && route.model==='previous';
-            return {action:'rest'};
-          }});
+        const llm={async *stream(route){
+          report.selected=route.provider==='fixture' && route.model==='previous' && route.tools?.length===0;
+          yield {type:'text-delta',index:0,text:'{"action":"rest"}'};
+          yield {type:'finish',reason:{kind:'stop'}};
+        }};
+        const worker=createSolitude({host:{sessions:host.sessions,agents:host.agents,get:key=>host.get(key),llm},
+          stored:()=>host,binding,clock,autonomy});
         now+=31*60000;
         await worker.tick();
         report.saved=worker.info().reason==='saved' && autonomy.status().last==='rest';
+        if(!report.saved)report.failure=worker.info().detail??worker.info().reason;
         report.stillUnloaded=!host.sessions.get(id) && !host.agents.get(id);
       } catch(error) {
         report.error=error.code||error.name;

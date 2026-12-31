@@ -164,7 +164,7 @@ export function useDirectory({jget, jpost, busy, setBusy, setErr, setMsg, flash}
 
         h('div', { style: { ...S.actions, marginTop: 12 } },
           h('input', {
-            style: {...S.input,fontFamily:'ui-monospace, Consolas, monospace'},
+            style: S.input,
             value: draft,
             spellCheck: false,
             placeholder: info?.defaultDataRoot || 'D:\\…',

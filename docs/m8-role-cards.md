@@ -142,4 +142,4 @@ Bridge 控制台和插件设置页分别提供「角色卡注入」。开关只�
 - [P1 存储](../lib/personal-store.js) 的首选记录只存条目 ID。生效记录须另行固定版本。扩展目录或索引前检查 [P1 离线恢复](m8-p1.md)、目录迁移和旧数据兼容。
 - [旧改卡实现](../lib/role-card.js) 按二级标题切节，Bridge 的 `src/role-card.js` 识别一至六级标题和模式标签。用同一组虚构卡验证解析一致性。旧工具备份失败仍能写回的行为不可沿用。
 - 核对 [插件门面](../lib/memory-facade.js)、[角色工具](../lib/tools-personal.js)、[档案工具](../lib/tools-personal-archive.js)、[按回合投递](../lib/turn-injection.js) 和 [记忆注入规则](injection-priority.md)。Bridge 重点检查 `src/bridge.js` 的 `roleForWake`、`pluginInjectText` 及 `bridge-plugins/memory-injection/plugin.mjs` 的 `wakeNumber`。
-- [M8.1～M8.4](personality-plan.md) 继续负责预算、成长依据、演变记录及聊天与独处共享。P 系列不自动开放私人资料、不增加后台模型调用，也不改变 [A2](m8-a2.md) 全部验收后才能进入 A3 的约定。
+- [M8.1～M8.4](personality-plan.md) 继续负责预算、成长依据、演变记录及聊天与独处共享。P 系列不自动开放私人资料、不增加后台模型调用，归档进度独立记录在 [M8.A4](m8-a4.md)。

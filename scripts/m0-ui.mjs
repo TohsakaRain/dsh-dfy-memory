@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-export async function measure({browser,origin,cfg}){
+export async function measure({browser,origin,cfg,extraHTTPHeaders}){
   const dir=path.join(cfg.dataRoot,'state','logs');
   const file=path.join(dir,'memory.jsonl');
   const initial=fs.existsSync(file)?fs.readFileSync(file):Buffer.alloc(0);
@@ -12,7 +12,7 @@ export async function measure({browser,origin,cfg}){
   const report={browser:browser.version(),start:new Date(),clientBytes:fs.statSync(new URL('../client.js',import.meta.url)).size,runs:[]};
   const cache=new Map();
   for(const mock of [false,true]){
-    const page=await browser.newPage({viewport:{width:1000,height:820}});
+    const page=await browser.newPage({viewport:{width:1000,height:820},extraHTTPHeaders});
     const session=await page.context().newCDPSession(page);
     const run={mock,cold:[],errors:0,requests:0};
     report.runs.push(run);

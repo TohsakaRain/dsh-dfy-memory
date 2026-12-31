@@ -28,7 +28,7 @@ function tools(readOnlyTools,facade={},trace){
 
 // DSH 可见定义，包含顺序、描述、参数和输出 schema，不含执行函数。
 for(const [readOnly,count,sha] of [
-  [false,53,'7ddb6a6284b152b2a8dc7d8e927583e53de96b4f0d446475166f83f60f7611b3'],
+  [false,53,'ee708278a4559bc367af9128e1975213ba203e3063de12a6dd71de1a77cff470'],
   [true,19,'c7f1fd7bc8dad379c808a9af9363990ed83ff60f91dfccd5bb1fd6e95ced525f'],
 ]){
   test('Six-category works tool definitions, readOnly='+readOnly,()=>{

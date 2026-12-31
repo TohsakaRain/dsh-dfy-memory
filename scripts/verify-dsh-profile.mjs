@@ -21,7 +21,12 @@ const p3=process.argv.includes('--p3');
 if(p3)assert.ok(!standalone&&process.argv.includes('--ui'),'P3 requires --ui');
 const outage=process.argv.includes('--outage');
 const backlog=process.argv.includes('--backlog');
-if(outage||backlog)assert.ok(a1 && !standalone && process.argv.includes('--ui'),'Requires --ui --a1 with Bridge fixtures');
+const qq=process.argv.includes('--qq');
+const solitude=process.argv.includes('--solitude');
+const modelSwitch=process.argv.includes('--model-switch');
+if(modelSwitch)assert.ok(qq && !p3,'Requires --ui --a1 --qq without --p3');
+if(solitude)assert.ok(a1 && !standalone && process.argv.includes('--ui'),'Requires --ui --a1');
+if(outage||backlog||qq)assert.ok(a1 && !standalone && process.argv.includes('--ui'),'Requires --ui --a1 with Bridge fixtures');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-profile-'));
 const home=path.join(tmp,'.dsh');
 const profile=path.join(home,'profiles','dfy-test');
@@ -49,12 +54,21 @@ try{
     const dest=path.join(profile,'node_modules',name);
     fs.mkdirSync(dest,{recursive:true});
     for(const f of files) fs.cpSync(path.join(src,f),path.join(dest,f),{recursive:true});
+    if(solitude && name==='dsh-dfy-memory'){
+      const entry=path.join(dest,'index.js');
+      fs.copyFileSync(path.join(root,'scripts','verify-solitude-profile.mjs'),path.join(dest,'verify-solitude-profile.mjs'));
+      const marker="ctx.inject?.(['agents','sessions','llm'],host=>{";
+      const source=fs.readFileSync(entry,'utf8');
+      assert.ok(source.includes(marker));
+      fs.writeFileSync(entry,"import {observeSolitude} from './verify-solitude-profile.mjs';\n"+
+        source.replace(marker,marker+'\n    observeSolitude(host,config,binding);'));
+    }
     if((a1||p3) && name==='dsh-dfy-memory'){
       const entry=path.join(dest,'index.js'), client=path.join(dest,'client.js');
       const {probe,observe,loadProbe}=await import('./verify-chat-profile.mjs');
       const load=backlog?'('+loadProbe.toString()+')(ctx,config.dataRoot);\n':'';
       fs.writeFileSync(entry,fs.readFileSync(entry,'utf8').replace('const hub = {',
-        marker=>'('+probe.toString()+')(ctx);\n'+load+marker));
+        marker=>'('+probe.toString()+')(ctx,'+(modelSwitch?'config.dataRoot':'null')+');\n'+load+marker));
       fs.writeFileSync(client,fs.readFileSync(client,'utf8').replace('apply(ctx) {',
         marker=>marker+'\n('+observe.toString()+')(ctx);'));
     }
@@ -73,6 +87,7 @@ try{
   fs.writeFileSync(pkg,JSON.stringify(cfg));
   const config={chatJournal:a1,dataRoot:path.join(tmp,'data'),bridgeConfig:path.join(tmp,'config.json'),
     bindingFile:env.DFY_BINDING_FILE,settingsTokenFile:path.join(tmp,'settings.token'),emotionMode:'multi'};
+  if(qq)config.chatQQOwner='123';
   fs.writeFileSync(config.settingsTokenFile,settingsToken,{mode:0o600});
   if(standalone){
     delete config.bindingFile;
@@ -253,7 +268,7 @@ try{
       return new Response(await res.body(),{status:res.status(),headers:res.headers()});
     };
     const ws=unwrap(await host.workspace.create({path:tmp}),'workspace');
-    const sessionId=p3?'qqb-p-123':'session-fixture-A';
+    const sessionId=p3||modelSwitch?'qqb-p-123':'session-fixture-A';
     unwrap(await host.sessions.create({workspaceId:ws.workspace.workspaceId,sessionId}),'fixture session');
     unwrap(await host.sessions.rename({sessionId,title:'圆子（测试）'}),'rename');
     await button('刷新会话').click();
@@ -309,7 +324,16 @@ try{
     if(a1||p3){
       const {verify,verifyLoad}=await import('./verify-chat-profile.mjs');
       if(backlog)await verifyLoad(page,config.dataRoot);
-      await verify({page,host,memory,config,unwrap,link,reconnect:outage?reconnect:null,p3:p3?bridge:null});
+      await verify({page,host,memory,config,unwrap,link,reconnect:outage?reconnect:null,p3:p3?bridge:null,
+        qqBridge:qq?bridge:null,modelSwitch});
+    }
+    if(solitude){
+      const result=path.join(config.dataRoot,'solitude-result.json');
+      fs.writeFileSync(path.join(config.dataRoot,'solitude-start'),'start');
+      for(let i=0;i<200&&!fs.existsSync(result);i++)await page.waitForTimeout(50);
+      const report=JSON.parse(fs.readFileSync(result,'utf8'));
+      console.log('Private session check',report);
+      assert.deepEqual(report,{calls:2,registered:0,events:0,persisted:0,tools:0,archiveChanges:0});
     }
     unwrap(await host.workspace.archiveSession({sessionId,stopActivity:true}),'archive');
     assert.equal(JSON.parse(fs.readFileSync(env.DFY_BINDING_FILE,'utf8')).chatSessionId,null);
@@ -330,7 +354,7 @@ try{
   }
 }catch(e){
   const diagnostic=String(e.stderr||output).split(/\r?\n/).filter(l=>/error|not found|failed|unknown|invalid/i.test(l)&&!/token|key|credential|https?:|cookie|authoriz/i.test(l)).slice(-6);
-  console.error(e.stack?.split('\n').find(l=>/verify-(?:dsh-profile|personal)\.mjs:/.test(l)));
+  console.error(e.stack?.split('\n').find(l=>/verify-(?:dsh-profile|chat-profile|model-switch|personal)\.mjs:/.test(l)));
   console.error(e.name, String(e.message).split('\n')[0].replace(/https?:\S+/g,'[url]').slice(0,155),diagnostic.map(l=>l.slice(0,180)));
   process.exitCode=1;
 }finally{

@@ -57,7 +57,7 @@ var settings = (() => {
   });
 
   // <define:DFY_ICONS>
-  var define_DFY_ICONS_default = { Fish: [["path", { d: "M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z" }], ["path", { d: "M18 12v.5" }], ["path", { d: "M16 17.93a9.77 9.77 0 0 1 0-11.86" }], ["path", { d: "M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33" }], ["path", { d: "M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4" }], ["path", { d: "m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98" }]], Settings: [["path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }], ["circle", { cx: "12", cy: "12", r: "3" }]], RefreshCw: [["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }], ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }], ["path", { d: "M8 16H3v5" }]], Cpu: [["rect", { width: "16", height: "16", x: "4", y: "4", rx: "2" }], ["rect", { width: "6", height: "6", x: "9", y: "9", rx: "1" }], ["path", { d: "M15 2v2" }], ["path", { d: "M15 20v2" }], ["path", { d: "M2 15h2" }], ["path", { d: "M2 9h2" }], ["path", { d: "M20 15h2" }], ["path", { d: "M20 9h2" }], ["path", { d: "M9 2v2" }], ["path", { d: "M9 20v2" }]], Link2: [["path", { d: "M9 17H7A5 5 0 0 1 7 7h2" }], ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2" }], ["line", { x1: "8", x2: "16", y1: "12", y2: "12" }]], Plus: [["path", { d: "M5 12h14" }], ["path", { d: "M12 5v14" }]], Activity: [["path", { d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" }]], Moon: [["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" }]], Folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]], SlidersHorizontal: [["line", { x1: "21", x2: "14", y1: "4", y2: "4" }], ["line", { x1: "10", x2: "3", y1: "4", y2: "4" }], ["line", { x1: "21", x2: "12", y1: "12", y2: "12" }], ["line", { x1: "8", x2: "3", y1: "12", y2: "12" }], ["line", { x1: "21", x2: "16", y1: "20", y2: "20" }], ["line", { x1: "12", x2: "3", y1: "20", y2: "20" }], ["line", { x1: "14", x2: "14", y1: "2", y2: "6" }], ["line", { x1: "8", x2: "8", y1: "10", y2: "14" }], ["line", { x1: "16", x2: "16", y1: "18", y2: "22" }]], LogIn: [["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }], ["polyline", { points: "10 17 15 12 10 7" }], ["line", { x1: "15", x2: "3", y1: "12", y2: "12" }]], Terminal: [["polyline", { points: "4 17 10 11 4 5" }], ["line", { x1: "12", x2: "20", y1: "19", y2: "19" }]], Info: [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 16v-4" }], ["path", { d: "M12 8h.01" }]], Database: [["ellipse", { cx: "12", cy: "5", rx: "9", ry: "3" }], ["path", { d: "M3 5V19A9 3 0 0 0 21 19V5" }], ["path", { d: "M3 12A9 3 0 0 0 21 12" }]], BookOpen: [["path", { d: "M12 7v14" }], ["path", { d: "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" }]], Inbox: [["polyline", { points: "22 12 16 12 14 15 10 15 8 12 2 12" }], ["path", { d: "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" }]], Files: [["path", { d: "M20 7h-3a2 2 0 0 1-2-2V2" }], ["path", { d: "M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z" }], ["path", { d: "M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" }]], ListChecks: [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]], ChevronRight: [["path", { d: "m9 18 6-6-6-6" }]], ChevronDown: [["path", { d: "m6 9 6 6 6-6" }]] };
+  var define_DFY_ICONS_default = { Fish: [["path", { d: "M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z" }], ["path", { d: "M18 12v.5" }], ["path", { d: "M16 17.93a9.77 9.77 0 0 1 0-11.86" }], ["path", { d: "M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33" }], ["path", { d: "M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4" }], ["path", { d: "m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98" }]], Settings: [["path", { d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }], ["circle", { cx: "12", cy: "12", r: "3" }]], RefreshCw: [["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }], ["path", { d: "M21 3v5h-5" }], ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }], ["path", { d: "M8 16H3v5" }]], Link2: [["path", { d: "M9 17H7A5 5 0 0 1 7 7h2" }], ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2" }], ["line", { x1: "8", x2: "16", y1: "12", y2: "12" }]], Plus: [["path", { d: "M5 12h14" }], ["path", { d: "M12 5v14" }]], Activity: [["path", { d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" }]], Moon: [["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" }]], Folder: [["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]], SlidersHorizontal: [["line", { x1: "21", x2: "14", y1: "4", y2: "4" }], ["line", { x1: "10", x2: "3", y1: "4", y2: "4" }], ["line", { x1: "21", x2: "12", y1: "12", y2: "12" }], ["line", { x1: "8", x2: "3", y1: "12", y2: "12" }], ["line", { x1: "21", x2: "16", y1: "20", y2: "20" }], ["line", { x1: "12", x2: "3", y1: "20", y2: "20" }], ["line", { x1: "14", x2: "14", y1: "2", y2: "6" }], ["line", { x1: "8", x2: "8", y1: "10", y2: "14" }], ["line", { x1: "16", x2: "16", y1: "18", y2: "22" }]], LogIn: [["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }], ["polyline", { points: "10 17 15 12 10 7" }], ["line", { x1: "15", x2: "3", y1: "12", y2: "12" }]], Terminal: [["polyline", { points: "4 17 10 11 4 5" }], ["line", { x1: "12", x2: "20", y1: "19", y2: "19" }]], Info: [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M12 16v-4" }], ["path", { d: "M12 8h.01" }]], Database: [["ellipse", { cx: "12", cy: "5", rx: "9", ry: "3" }], ["path", { d: "M3 5V19A9 3 0 0 0 21 19V5" }], ["path", { d: "M3 12A9 3 0 0 0 21 12" }]], BookOpen: [["path", { d: "M12 7v14" }], ["path", { d: "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" }]], Inbox: [["polyline", { points: "22 12 16 12 14 15 10 15 8 12 2 12" }], ["path", { d: "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" }]], Files: [["path", { d: "M20 7h-3a2 2 0 0 1-2-2V2" }], ["path", { d: "M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z" }], ["path", { d: "M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" }]], ListChecks: [["path", { d: "m3 17 2 2 4-4" }], ["path", { d: "m3 7 2 2 4-4" }], ["path", { d: "M13 6h8" }], ["path", { d: "M13 12h8" }], ["path", { d: "M13 18h8" }]], ChevronRight: [["path", { d: "m9 18 6-6-6-6" }]], ChevronDown: [["path", { d: "m6 9 6 6 6-6" }]] };
 
   // ui/react.js
   var React = __require("react");
@@ -265,33 +265,32 @@ var settings = (() => {
   }
 
   // ui/styles/theme.js
-  var MONO = "ui-monospace, SFMono-Regular, Consolas, monospace";
   var sectionGap = 10;
-  var border = "1px solid #e4e4e7";
+  var border = "1px solid var(--dfy-border)";
   var btn = {
     padding: "5px 11px",
     borderRadius: 6,
     cursor: "pointer",
     border,
-    background: "var(--dfy-btn, #fff)",
-    color: "#3f3f46",
+    background: "var(--dfy-btn, var(--dfy-surface))",
+    color: "var(--dfy-button)",
     fontFamily: "inherit",
     fontSize: 12,
     lineHeight: "18px"
   };
   var note = { fontSize: 12, lineHeight: 1.6 };
   var S = {
-    card: { border, background: "#fff", borderRadius: 8, padding: "14px 16px", marginBottom: sectionGap },
-    label: { fontSize: 12, color: "#52525b", marginBottom: 4 },
-    big: { fontSize: 15, fontWeight: 600, color: "#09090b" },
+    card: { border, background: "var(--dfy-surface)", borderRadius: 8, padding: "14px 16px", marginBottom: sectionGap },
+    label: { fontSize: 12, color: "var(--dfy-muted)", marginBottom: 4 },
+    big: { fontSize: 15, fontWeight: 600, color: "var(--dfy-heading)" },
     stats: { display: "grid", gap: sectionGap, gridTemplateColumns: "repeat(2,minmax(0,1fr))" },
     actions: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" },
-    meta: { ...note, color: "#52525b" },
+    meta: { ...note, color: "var(--dfy-muted)" },
     btn,
-    btnPrimary: { ...btn, background: "var(--dfy-primary, #18181b)", color: "white", fontWeight: 500 },
+    btnPrimary: { ...btn, background: "var(--dfy-primary, var(--dfy-text))", color: "var(--dfy-surface)", fontWeight: 500 },
     btnTiny: { ...btn, padding: "2px 8px", fontSize: 11 },
-    tab: { ...btn, border: 0, background: "var(--dfy-btn, transparent)", color: "#52525b" },
-    tabOn: { background: "#fff", color: "#09090b", fontWeight: 600 },
+    tab: { ...btn, border: 0, background: "var(--dfy-btn, transparent)", color: "var(--dfy-muted)" },
+    tabOn: { background: "var(--dfy-surface)", color: "var(--dfy-heading)", fontWeight: 600 },
     input: {
       flex: "1 1 240px",
       minWidth: 0,
@@ -301,20 +300,20 @@ var settings = (() => {
       padding: "4px 8px",
       borderRadius: 6,
       border,
-      background: "#fff",
-      color: "#18181b",
+      background: "var(--dfy-surface)",
+      color: "var(--dfy-text)",
       fontFamily: "inherit",
       fontSize: 12
     },
-    err: { ...note, color: "#e11d48" },
-    ok: { ...note, color: "#059669" },
-    warn: { ...note, color: "#d97706" },
-    code: { fontFamily: MONO, fontSize: 11, wordBreak: "break-all" },
-    box: { marginTop: 10, padding: "10px 12px", borderRadius: 8, border, background: "#f8fafc" },
+    err: { ...note, color: "var(--dfy-error)" },
+    ok: { ...note, color: "var(--dfy-success)" },
+    warn: { ...note, color: "var(--dfy-warning)" },
+    code: { fontSize: 11, wordBreak: "break-all" },
+    box: { marginTop: 10, padding: "10px 12px", borderRadius: 8, border, background: "var(--dfy-inset)" },
     dirItem: { ...btn, display: "inline-block", padding: "3px 10px", margin: "0 6px 6px 0" },
     kv: { display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "2px 12px", fontSize: 12, lineHeight: 1.9, alignItems: "center" },
-    kt: { color: "#52525b" },
-    h3: { fontSize: 14, fontWeight: 600, margin: "0 0 6px", color: "#09090b" },
+    kt: { color: "var(--dfy-muted)" },
+    h3: { fontSize: 14, fontWeight: 600, margin: "0 0 6px", color: "var(--dfy-heading)" },
     p: { fontSize: 13, lineHeight: 1.7, margin: "0 0 10px" }
   };
   var numberInput = { ...S.input, flex: "0 1 150px", width: 150 };
@@ -354,92 +353,8 @@ var settings = (() => {
     ];
   }
 
-  // ui/pages/chat-model.js
-  function ChatModel({ binding, jget, jpost, busy, setBusy }) {
-    const [view, setView] = React.useState(null);
-    const [index, setIndex] = React.useState(-1);
-    const [effort, setEffort] = React.useState("");
-    const [error, setError] = React.useState("");
-    const [saved, setSaved] = React.useState(false);
-    const choice = view?.options[index];
-    const current = view?.selected;
-    const changed = choice && (choice.provider !== current.provider || choice.model !== current.model || effort !== (current.reasoningEffort ?? ""));
-    async function update(save) {
-      setBusy(true);
-      setError("");
-      setSaved(false);
-      try {
-        const data = save ? await jpost("/chat-model", {
-          revision: binding.revision,
-          sessionId: binding.id,
-          expected: current,
-          provider: choice.provider,
-          model: choice.model,
-          reasoningEffort: effort || void 0
-        }) : await jget("/chat-model");
-        if (data.sessionId !== binding.id || data.revision !== binding.revision) throw Error("绑定已变化，请刷新会话");
-        setView(data);
-        setIndex(data.options.findIndex((o) => o.provider === data.selected.provider && o.model === data.selected.model));
-        setEffort(data.selected.reasoningEffort ?? "");
-        setSaved(save);
-      } catch (e) {
-        setError(e.message);
-      } finally {
-        setBusy(false);
-      }
-    }
-    return h(
-      "div",
-      { style: { marginTop: 10 } },
-      h(
-        "div",
-        { style: S.actions },
-        h("strong", null, "对话模型"),
-        current ? h("span", { style: { ...S.meta, overflowWrap: "anywhere" } }, [current.provider, current.model, current.reasoningEffort].filter(Boolean).join(" / ") || "尚未选择") : null,
-        h("button", { style: S.btnTiny, disabled: busy, onClick: () => update(false) }, view ? "刷新模型" : "选择对话模型")
-      ),
-      error ? h("div", { role: "alert", style: S.err }, error) : null,
-      view ? h(
-        "div",
-        { style: S.box },
-        !view.options.length ? h("div", { style: S.warn }, "没有可用模型，请先在 DSH 配置提供方。") : h(
-          "div",
-          { style: S.actions },
-          h(
-            "select",
-            { "aria-label": "对话模型", style: S.input, value: index, disabled: busy || view.readOnly, onChange: (e) => {
-              setIndex(Number(e.target.value));
-              setEffort("");
-              setSaved(false);
-            } },
-            h("option", { value: -1, disabled: true }, "请选择模型"),
-            view.options.map((o, i) => h("option", { key: i, value: i }, o.providerName + " · " + o.name + (o.name === o.model ? "" : " (" + o.model + ")")))
-          ),
-          choice?.efforts.length ? h(
-            "select",
-            {
-              "aria-label": "思考强度",
-              style: { ...S.input, flex: "1 1 120px" },
-              value: effort,
-              disabled: busy || view.readOnly,
-              onChange: (e) => {
-                setEffort(e.target.value);
-                setSaved(false);
-              }
-            },
-            h("option", { value: "" }, "默认思考强度"),
-            choice.efforts.map((e) => h("option", { key: e.id, value: e.id }, e.name))
-          ) : null,
-          h("button", { style: S.btnPrimary, disabled: busy || view.readOnly || !changed, onClick: () => update(true) }, "应用到当前会话")
-        ),
-        h("div", { style: S.meta }, view.readOnly ? "只读模式，无法切换模型。" : "下次请求生效。同一会话的 DSH 和 QQ 共用此选择，DSH 全局默认保持不变。独处和日记仍沿用最近实际使用的模型。"),
-        saved ? h("div", { role: "status", style: S.ok }, "已更新当前会话的对话模型") : null
-      ) : null
-    );
-  }
-
   // ui/pages/binding.js
-  function Binding({ initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection }) {
+  function Binding({ initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection, onBindingSnapshot }) {
     const [binding, setBinding] = React.useState(initial);
     const [sessionId, setSessionId] = React.useState("");
     const [choosing, setChoosing] = React.useState(false);
@@ -452,10 +367,12 @@ var settings = (() => {
     async function reloadBinding() {
       setBusy(true);
       try {
-        setBinding(await jget("/binding"));
+        const next = await jget("/binding");
+        setBinding(next);
         setSessionId("");
         setRemoving(false);
         setErr("");
+        onBindingSnapshot?.(next);
       } catch (e) {
         setErr(e.message);
       } finally {
@@ -474,6 +391,7 @@ var settings = (() => {
         setSessionId("");
         setErr("");
         invalidateInjection();
+        onBindingSnapshot?.(next);
         flash(id ? "已绑定，重新加载该会话让工具生效" : "已撤销会话访问");
       } catch (e) {
         setErr(String(e.message));
@@ -523,7 +441,6 @@ var settings = (() => {
         )
       ),
       h("div", { className: "dfy-bridge", style: linked ? S.ok : S.meta }, "QQ 桥接映射 · " + (linked ? "对应当前会话" : binding.bridgeId ? "对应其他会话" : "未确认")),
-      binding.bound && !choosing && !removing ? h(ChatModel, { key: binding.revision, binding, jget, jpost, busy, setBusy }) : null,
       removing ? h(
         "div",
         { style: S.box },
@@ -576,28 +493,69 @@ var settings = (() => {
     const label = (r) => r.title + " v" + r.version;
     return p ? "自述卡「" + label(p.source) + "」" + (p.images.length ? " · 设定图 " + p.images.map(label).join("、") : "") : "未关联自述卡";
   }
-  function useRoles({ tab, jpost, setErr, flash, busy, setBusy }) {
+  var bindingKey = (s) => [s?.revision, s?.bound, s?.id, s?.error ?? ""].join("\0");
+  var validBinding = (s) => !!s && s.bound === true && !s.error;
+  function providerText(provider) {
+    return provider === "plugin" ? "plugin（仅插件卡投递）" : provider === "bridge" ? "bridge（Bridge 优先，插件暂停投递）" : provider === "none" ? "none（两端均未投递）" : provider === "blocked" ? "blocked（配置或会话权限异常，暂停插件投递）" : "未提供投递策略（状态未知）";
+  }
+  function describeRoleAccess(data, section) {
+    if (!data) return "尚未读取角色卡";
+    if (data.readOnly === true) return "当前不可自主修改：只读模式";
+    if (data.paused === true) return "当前不可自主修改：自主修改已暂停";
+    if (section?.editable !== true) return "当前不可自主修改：章节未授权";
+    return "当前允许圆子自主修改";
+  }
+  function describeRoleDelivery(data) {
+    const confirmed = data?.confirmed;
+    if (!confirmed || typeof confirmed.cardId !== "string" || !Number.isSafeInteger(confirmed.revision))
+      return "本会话暂无插件卡投递确认";
+    const card = data.card;
+    if (card && confirmed.cardId === card.id && confirmed.revision === card.revision)
+      return "本会话最近确认：当前插件卡「" + card.name + "」修订 " + card.revision + " 已被宿主接收";
+    const name = Array.isArray(data.choices) ? data.choices.find((c) => c.id === confirmed.cardId)?.name : void 0;
+    return "本会话最近确认：历史卡" + (name ? "「" + name + "」" : "") + " v" + confirmed.revision + (card ? "；当前插件卡修订 " + card.revision + " 尚未确认" : "；当前没有插件正式卡");
+  }
+  var wrapMeta = { ...S.meta, overflowWrap: "anywhere" };
+  var wrapText = { overflowWrap: "anywhere" };
+  function useRoles({ tab, jpost, setErr, setMsg, flash, busy, setBusy, initial }) {
     const [data, setData] = React.useState(null);
     const [draft, setDraft] = React.useState(null);
     const [diff, setDiff] = React.useState(null);
+    const [epoch, setEpoch] = React.useState(0);
+    const [bound, setBound] = React.useState(() => validBinding(initial));
     const generation = React.useRef(0);
-    React.useEffect(() => {
-      function reset() {
-        generation.current++;
-        setData(null);
-        setDraft(null);
-        setDiff(null);
-      }
-      window.addEventListener("dfy-binding-change", reset);
-      return () => window.removeEventListener("dfy-binding-change", reset);
+    const inFlight = React.useRef(0);
+    const sequence = React.useRef(0);
+    const seen = React.useRef(bindingKey(initial));
+    React.useEffect(() => () => {
+      generation.current++;
+      inFlight.current = 0;
     }, []);
+    function onBindingSnapshot(next) {
+      const key = bindingKey(next);
+      if (key === seen.current) return;
+      seen.current = key;
+      generation.current++;
+      inFlight.current = 0;
+      setBusy(false);
+      setData(null);
+      setDraft(null);
+      setDiff(null);
+      setErr("");
+      setMsg("");
+      setEpoch((v) => v + 1);
+      setBound(validBinding(next));
+    }
     async function request(action, fields = {}) {
-      const mark = ++generation.current;
+      if (inFlight.current) return;
+      const mark = ++sequence.current;
+      const gen = generation.current;
+      inFlight.current = mark;
       setBusy(true);
       setErr("");
       try {
         const result = await jpost("/roles", { action, version: data?.version, ...fields });
-        if (mark !== generation.current) return;
+        if (gen !== generation.current || mark !== inFlight.current) return;
         if (action === "diff") {
           setDiff({ ...result, revision: fields.revision });
           return;
@@ -608,19 +566,22 @@ var settings = (() => {
         if (action === "injection") flash("角色卡注入设置已保存，下个符合条件的回合生效");
         else if (!["read", "preview"].includes(action)) flash("已更新插件卡，未改变角色卡注入设置");
       } catch (e) {
-        if (mark === generation.current) setErr(e.message);
+        if (gen === generation.current && mark === inFlight.current) setErr(e.message);
       } finally {
-        setBusy(false);
+        if (gen === generation.current && mark === inFlight.current) {
+          inFlight.current = 0;
+          setBusy(false);
+        }
       }
     }
     React.useEffect(() => {
-      if (tab === "roles" && !data) request("read");
-    }, [tab]);
+      if (tab === "roles" && bound && !data && !inFlight.current) request("read");
+    }, [tab, epoch]);
     const button = (title2, fn, primary = false) => h("button", { type: "button", style: primary ? S.btnPrimary : S.btn, disabled: busy, onClick: fn }, title2);
     function modify(index, patch) {
       setDraft({ ...draft, sections: draft.sections.map((s, i) => i === index ? { ...s, ...patch } : s) });
     }
-    return () => {
+    function renderRoles() {
       const card = data?.card;
       return h(
         "div",
@@ -630,15 +591,15 @@ var settings = (() => {
         data?.policy && !draft && h(
           "div",
           null,
-          h("label", null, h("input", {
+          !data.readOnly && h("label", null, h("input", {
             type: "checkbox",
-            disabled: busy || !card || data.readOnly,
-            checked: data.policy.enabled,
+            disabled: busy || !card,
+            checked: data.policy.enabled === true,
             onChange: (e) => request("injection", { enabled: e.target.checked })
           }), "角色卡注入"),
-          h("p", { style: S.meta }, "Bridge " + { absent: "未接入", on: "开启（含旧版）", off: "关闭", unknown: "状态未知" }[data.policy.bridge] + " · 投递策略 " + { bridge: "Bridge 优先", plugin: "插件卡 v" + card?.revision, none: "均关闭", blocked: "配置或会话权限异常，暂停插件投递" }[data.policy.provider]),
-          data.policy.conflict && h("p", { role: "alert" }, "两个开关同时开启，插件已暂停投递。要使用插件卡，请关闭 Bridge 的角色卡注入后重新读取。"),
-          h("p", { style: S.meta }, data.confirmed ? "本会话最近确认的插件卡 · " + (data.choices.find((c) => c.id === data.confirmed.cardId)?.name ?? "历史卡") + " v" + data.confirmed.revision : "本会话暂无插件卡投递确认")
+          h("p", { style: wrapMeta }, "Bridge " + ({ absent: "未接入", on: "开启（含旧版）", off: "关闭", unknown: "状态未知" }[data.policy.bridge] ?? "状态未知") + " · 投递策略 " + providerText(data.policy.provider) + " · 开关冲突 " + (data.policy.conflict === true ? "是" : data.policy.conflict === false ? "否" : "未知")),
+          data.policy.conflict === true && h("p", { role: "alert", style: wrapText }, "两个开关同时开启，插件已暂停投递。要使用插件卡，请关闭 Bridge 的角色卡注入后重新读取。"),
+          h("p", { style: wrapMeta }, describeRoleDelivery(data))
         ),
         draft ? h(
           "fieldset",
@@ -689,7 +650,7 @@ var settings = (() => {
               h(
                 "select",
                 {
-                  style: S.input,
+                  style: { ...S.input, maxWidth: "100%" },
                   "aria-label": "当前插件卡",
                   disabled: busy || data.readOnly,
                   value: card.id,
@@ -700,13 +661,19 @@ var settings = (() => {
               !data.readOnly && button("编辑章节与权限", () => setDraft(card)),
               !data.readOnly && button(data.paused ? "恢复自主修改" : "暂停自主修改", () => request("pause", { paused: !data.paused }))
             ),
-            h("strong", null, "当前组合 · 修订 " + card.revision),
-            h("p", { style: S.meta }, "只有明确发布的自述卡版本会更新授权章节。首选、修改草稿或换图不会自动发布。图注与图片不进入聊天提示。"),
+            h("strong", { style: { display: "block", marginTop: 8, overflowWrap: "anywhere" } }, "插件正式卡「" + card.name + "」 · 修订 " + card.revision),
+            h("p", { style: wrapMeta }, "只有明确发布的自述卡版本会更新授权章节。首选、修改草稿或换图不会自动发布。图注与图片不进入聊天提示。"),
+            !data.readOnly && !card.sections.some((s) => s.editable === true) && h(
+              "p",
+              { style: wrapMeta },
+              "当前没有任何允许圆子自主修改的章节。开放步骤：编辑章节与权限 → 允许圆子修改 → 保存修订 → 重新读取。"
+            ),
             card.sections.map((s) => h(
               "div",
               { key: s.id },
-              h("h4", null, s.title, " · ", s.editable ? "圆子可改" : "用户专属"),
-              s.published && h("p", { style: S.meta }, provenance(s.published)),
+              h("h4", { style: wrapText }, s.title, " · ", s.editable === true ? "圆子可改（已授权）" : "用户专属（未授权）"),
+              h("p", { style: wrapMeta }, describeRoleAccess(data, s)),
+              s.published && h("p", { style: wrapMeta }, provenance(s.published)),
               h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, s.text)
             )),
             h("h4", null, "版本历史"),
@@ -716,7 +683,7 @@ var settings = (() => {
               "#" + v.revision,
               new Date(v.at).toLocaleString(),
               v.by === "self" ? "圆子" : "用户",
-              v.publication && h("span", null, "发布 · 从修订 " + v.publication.from),
+              v.publication && h("span", { style: wrapText }, "发布 · 从修订 " + v.publication.from),
               button("对比", () => request("diff", { revision: v.revision }))
             )),
             diff && h(
@@ -728,13 +695,13 @@ var settings = (() => {
                   request("restoreCard", { revision: diff.revision });
               }),
               !diff.changes.length && !diff.removed.length && h("p", null, "章节无变化"),
-              diff.removed.map((title2) => h("p", { key: title2 }, "已移除：" + title2)),
+              diff.removed.map((title2) => h("p", { key: title2, style: wrapText }, "已移除：" + title2)),
               diff.changes.map((c) => h(
                 "div",
                 { key: c.id },
-                h("h4", null, c.previousTitle && c.previousTitle !== c.title ? c.previousTitle + " → " + c.title : c.title),
-                h("p", null, "允许圆子修改：", String(c.wasEditable ?? "新增"), " → ", String(c.editable)),
-                (c.previousPublication || c.published) && h("p", { style: S.meta }, provenance(c.previousPublication) + " → " + provenance(c.published)),
+                h("h4", { style: wrapText }, c.previousTitle && c.previousTitle !== c.title ? c.previousTitle + " → " + c.title : c.title),
+                h("p", { style: wrapText }, "允许圆子修改：", String(c.wasEditable ?? "新增"), " → ", String(c.editable)),
+                (c.previousPublication || c.published) && h("p", { style: wrapMeta }, provenance(c.previousPublication) + " → " + provenance(c.published)),
                 h("textarea", { readOnly: true, style: multiline, value: c.before }),
                 h("textarea", { readOnly: true, style: multiline, value: c.after }),
                 !data.readOnly && c.before && button(
@@ -746,7 +713,8 @@ var settings = (() => {
           )
         )
       );
-    };
+    }
+    return { renderRoles, onBindingSnapshot };
   }
 
   // ui/components/stat.js
@@ -754,7 +722,11 @@ var settings = (() => {
     "div",
     { className: "dfy-stat", style: { ...S.card, marginBottom: 0, gridColumn: props.wide ? "1 / -1" : "auto" } },
     h("div", { style: S.label }, icon(props.symbol, 15), props.label),
-    h("div", { className: "dfy-number" }, props.value === void 0 || props.value === null || props.value === "" ? "—" : String(props.value)),
+    h(
+      "div",
+      { className: "dfy-number" },
+      props.value === void 0 || props.value === null || props.value === "" ? "—" : String(props.value)
+    ),
     props.hint ? h("div", { style: S.meta }, props.hint) : null,
     props.children
   );
@@ -805,7 +777,7 @@ var settings = (() => {
         (snap || mood && !mood.faded) && h(
           "details",
           { style: { fontSize: 12, lineHeight: 1.8 } },
-          h("summary", { style: { cursor: "pointer", color: "#52525b" } }, "查看状态详情"),
+          h("summary", { style: { cursor: "pointer", color: "var(--dfy-muted)" } }, "查看状态详情"),
           mood && !mood.faded && h("div", null, "心情强度 " + mood.effective),
           ...feelings.filter((f) => f.cause && f.cause !== mood?.cause).map((f) => h("div", { key: f.type }, f.name + " · " + f.cause)),
           snap && h("div", null, "表达提示 · " + (snap.hint?.replace(/^【此刻感受】/, "") || "现在没有明显的情绪起伏")),
@@ -1015,8 +987,8 @@ var settings = (() => {
         ...rows.slice(start, start + pageSize2).map((r, i) => h(
           "article",
           { key: start + i },
-          h("div", null, h("time", null, new Date(r.ts).toLocaleString("zh-CN")), " · " + (r.component === "memory" ? "记忆插件" : "桥接") + " · " + (names[r.event] || r.event) + " · ", h("span", { style: { error: S.err, denied: S.warn, ok: S.ok, started: { color: "#2563eb" } }[r.result] }, results[r.result] || r.result)),
-          h("div", { style: { ...S.meta, fontFamily: MONO } }, Object.entries(r).filter(([k]) => !["ts", "component", "event", "result", "traceId"].includes(k)).map(([k, v]) => k + "=" + v).join("  ")),
+          h("div", null, h("time", null, new Date(r.ts).toLocaleString("zh-CN")), " · " + (r.component === "memory" ? "记忆插件" : "桥接") + " · " + (names[r.event] || r.event) + " · ", h("span", { style: { error: S.err, denied: S.warn, ok: S.ok, started: { color: "var(--dfy-info)" } }[r.result] }, results[r.result] || r.result)),
+          h("div", { style: S.meta }, Object.entries(r).filter(([k]) => !["ts", "component", "event", "result", "traceId"].includes(k)).map(([k, v]) => k + "=" + v).join("  ")),
           r.traceId && h("button", { style: { ...S.btnTiny, maxWidth: "100%", overflowWrap: "anywhere" }, onClick: () => {
             setPage(1);
             setFailures(false);
@@ -1485,7 +1457,7 @@ var settings = (() => {
           gap: 3,
           borderRadius: 8,
           padding: 3,
-          background: "#f4f4f5",
+          background: "var(--dfy-subtle)",
           marginBottom: sectionGap
         } },
         ...views.map((label) => h("button", {
@@ -2117,7 +2089,7 @@ var settings = (() => {
             "div",
             { style: { ...S.actions, marginTop: 12 } },
             h("input", {
-              style: { ...S.input, fontFamily: "ui-monospace, Consolas, monospace" },
+              style: S.input,
               value: draft,
               spellCheck: false,
               placeholder: info?.defaultDataRoot || "D:\\…",
@@ -2516,8 +2488,7 @@ var settings = (() => {
       h(
         "div",
         { className: "dfy-service" },
-        h("span", { role: "status", title: "插件状态与目录接口", "data-state": connection }, status[connection]),
-        h("code", { title: "当前设置接口未返回模型名称" }, icon("Cpu", 14), "模型未提供")
+        h("span", { role: "status", title: "插件状态与目录接口", "data-state": connection }, status[connection])
       ),
       h("button", { type: "button", style: S.btn, title: "记忆参数", "aria-label": "打开记忆设置", onClick: settings }, icon("Settings")),
       h("button", { type: "button", style: S.btn, title: "刷新状态与目录", "aria-label": "刷新", disabled: busy || connection === "loading", onClick: refresh }, icon("RefreshCw"))
@@ -2541,222 +2512,129 @@ var settings = (() => {
   }
   function renderPanel() {
     return h("div", { className: "dfy-light" }, h("style", null, `/* Keep Tailwind utilities local to the host settings slot. */
-.dfy-light {
-  margin-left: auto;
-  margin-right: auto;
-  width: 100%;
-  font-size: 13px;
-  line-height: 1.25rem;
-  --tw-text-opacity: 1;
-  color: rgb(24 24 27 / var(--tw-text-opacity, 1));
+.dfy-light { margin-left:auto; margin-right:auto; width:100%; font-size:13px; line-height:1.25rem; color:var(--dfy-text);
   font-family: Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
   font-variant-numeric: tabular-nums;
-  color-scheme: light;
+  color-scheme:light;
+  --dfy-surface:#fff;
+  --dfy-page:#fafafa;
+  --dfy-inset:#f8fafc;
+  --dfy-subtle:#f4f4f5;
+  --dfy-border:#e4e4e7;
+  --dfy-heading:#09090b;
+  --dfy-text:#18181b;
+  --dfy-button:#3f3f46;
+  --dfy-muted:#52525b;
+  --dfy-secondary:#71717a;
+  --dfy-hover:#27272a;
+  --dfy-error:#be123c;
+  --dfy-success:#047857;
+  --dfy-warning:#b45309;
+  --dfy-info:#2563eb;
   container-type: inline-size;
-  overflow-wrap: anywhere; }
-.dfy-light *, .dfy-light { box-sizing:border-box; }
-.dfy-light .dfy-shell {
-  margin-left: auto;
-  margin-right: auto;
-  max-width: 720px;
-  border-radius: 0.75rem;
-  --tw-bg-opacity: 1;
-  background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
-  border:1px solid #e4e4e7; }
-.dfy-light svg {
-  flex-shrink: 0; }
-.dfy-light :is(code,time,input[type=number],.dfy-console,.dfy-number) {
-  font-family:ui-monospace,SFMono-Regular,Consolas,monospace !important;
-  font-variant-numeric:tabular-nums;
+  overflow-wrap: anywhere;
 }
-.dfy-light time, .dfy-light input::placeholder { color:#71717a; }
-.dfy-light input { accent-color:#18181b; }
+@media (prefers-color-scheme: dark) {
+  .dfy-light {
+    color-scheme:dark;
+    --dfy-surface:#202024;
+    --dfy-page:#18181b;
+    --dfy-inset:#161619;
+    --dfy-subtle:#303036;
+    --dfy-border:#404047;
+    --dfy-heading:#fafafa;
+    --dfy-text:#f4f4f5;
+    --dfy-button:#e4e4e7;
+    --dfy-muted:#c4c4cc;
+    --dfy-secondary:#a1a1aa;
+    --dfy-hover:#dedee4;
+    --dfy-error:#fda4af;
+    --dfy-success:#6ee7b7;
+    --dfy-warning:#fcd34d;
+    --dfy-info:#93c5fd;
+  }
+}
+.dfy-light *, .dfy-light { box-sizing:border-box; }
+.dfy-light .dfy-shell { margin-left:auto; margin-right:auto; max-width:720px; border-radius:0.75rem; background-color:var(--dfy-surface);
+  border:1px solid var(--dfy-border);
+}
+.dfy-light svg { flex-shrink:0;
+}
+.dfy-light * { font-family:inherit !important; font-variant-numeric:inherit; }
+.dfy-light time, .dfy-light input::placeholder { color:var(--dfy-secondary); }
+.dfy-light input { accent-color:var(--dfy-text); }
 .dfy-light button { transition:background-color .12s,transform .12s; }
-.dfy-light button:enabled:hover { --dfy-btn:#fafafa; --dfy-primary:#27272a; }
+.dfy-light button:enabled:hover { --dfy-btn:var(--dfy-page); --dfy-primary:var(--dfy-hover); }
 .dfy-light button:enabled:active { transform:scale(.98); }
 .dfy-light button:disabled { opacity:.5; cursor:default !important; }
-.dfy-light :focus-visible { outline:3px solid #e4e4e7; outline-offset:2px; }
-.dfy-light summary:hover { color:#09090b; }
-.dfy-light header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding-left: 1.25rem;
-  padding-right: 1.25rem;
-  padding-top: 1rem;
-  padding-bottom: 1rem; border-bottom:1px solid #e4e4e7; }
-.dfy-light header h2 {
-  margin: 0px;
-  font-size: 15px;
-  font-weight: 600;
-  --tw-text-opacity: 1;
-  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-logo {
-  display: grid;
-  height: 1.75rem;
-  width: 1.75rem;
-  place-items: center;
-  border-radius: 0.5rem;
-  --tw-bg-opacity: 1;
-  background-color: rgb(24 24 27 / var(--tw-bg-opacity, 1));
-  --tw-text-opacity: 1;
-  color: rgb(255 255 255 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-version,.dfy-light .dfy-badge {
-  border-radius: 0.375rem;
-  --tw-bg-opacity: 1;
-  background-color: rgb(244 244 245 / var(--tw-bg-opacity, 1));
-  padding-left: 0.375rem;
-  padding-right: 0.375rem;
-  font-size: 11px;
-  --tw-text-opacity: 1;
-  color: rgb(82 82 91 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-service {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 11px;
-  --tw-text-opacity: 1;
-  color: rgb(82 82 91 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-service > *,.dfy-light .dfy-binding button:not([aria-pressed]) {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem; }
-.dfy-light .dfy-service code {
-  margin-right: 0.25rem;
-  padding-left: 0.75rem; border-left:1px solid #e4e4e7; }
-.dfy-light [data-state]::before { content:''; height: 0.375rem; width: 0.375rem; border-radius: 9999px; --tw-bg-opacity: 1; background-color: rgb(37 99 235 / var(--tw-bg-opacity, 1)); }
-.dfy-light [data-state=ready]::before {
-  --tw-bg-opacity: 1;
-  background-color: rgb(5 150 105 / var(--tw-bg-opacity, 1)); }
-.dfy-light [data-state=error]::before {
-  --tw-bg-opacity: 1;
-  background-color: rgb(225 29 72 / var(--tw-bg-opacity, 1)); }
-.dfy-light header button {
-  display: grid;
-  height: 30px;
-  width: 30px;
-  place-items: center; padding:0 !important; }
-.dfy-light .dfy-binding {
-  padding-left: 1.25rem;
-  padding-right: 1.25rem;
-  padding-top: 1rem;
-  padding-bottom: 0.75rem; }
-.dfy-light .dfy-target {
-  margin-top: 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem; }
+.dfy-light :focus-visible { outline:2px solid var(--dfy-info); outline-offset:2px; }
+.dfy-light summary:hover { color:var(--dfy-heading); }
+.dfy-light header { display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem; padding-left:1.25rem; padding-right:1.25rem; padding-top:1rem; padding-bottom:1rem; border-bottom:1px solid var(--dfy-border);
+}
+.dfy-light header h2 { margin:0px; font-size:15px; font-weight:600; color:var(--dfy-heading);
+}
+.dfy-light .dfy-logo { display:grid; height:1.75rem; width:1.75rem; place-items:center; border-radius:0.5rem; background-color:var(--dfy-text); color:var(--dfy-surface);
+}
+.dfy-light .dfy-version,.dfy-light .dfy-badge { border-radius:0.375rem; padding-left:0.375rem; padding-right:0.375rem; font-size:11px; background-color:var(--dfy-subtle); color:var(--dfy-muted);
+}
+.dfy-light .dfy-service { margin-left:auto; display:flex; align-items:center; gap:0.75rem; font-size:11px; color:var(--dfy-muted);
+}
+.dfy-light .dfy-service > *,.dfy-light .dfy-binding button:not([aria-pressed]) { display:inline-flex; align-items:center; gap:0.375rem;
+}
+.dfy-light [data-state]::before { content:''; height:0.375rem; width:0.375rem; border-radius:9999px; background-color:var(--dfy-info); }
+.dfy-light [data-state=ready]::before { background-color:var(--dfy-success); }
+.dfy-light [data-state=error]::before { background-color:var(--dfy-error); }
+.dfy-light header button { display:grid; height:30px; width:30px; place-items:center; padding:0 !important;
+}
+.dfy-light .dfy-binding { padding-left:1.25rem; padding-right:1.25rem; padding-top:1rem; padding-bottom:0.75rem;
+}
+.dfy-light .dfy-target { margin-top:0.5rem; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem;
+}
 .dfy-light .dfy-target > :first-child { flex:1 1 250px; }
-.dfy-light .dfy-bridge {
-  margin-top: 0.25rem; }
-.dfy-light .dfy-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  padding-left: 1rem;
-  padding-right: 1rem;
-  border-bottom:1px solid #e4e4e7; }
-.dfy-light .dfy-tabs button {
-  position: relative;
-  display: flex;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding-left: 0.375rem;
-  padding-right: 0.375rem;
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  --tw-text-opacity: 1;
-  color: rgb(82 82 91 / var(--tw-text-opacity, 1));
-  background:transparent; border:0; font-family:inherit; }
-.dfy-light .dfy-tabs button:hover {
-  --tw-bg-opacity: 1;
-  background-color: rgb(250 250 250 / var(--tw-bg-opacity, 1));
-  --tw-text-opacity: 1;
-  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-tabs button[aria-pressed=true] {
-  font-weight: 600;
-  --tw-text-opacity: 1;
-  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
+.dfy-light .dfy-bridge { margin-top:0.25rem;
+}
+.dfy-light .dfy-tabs { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; padding-left:1rem; padding-right:1rem;
+  border-bottom:1px solid var(--dfy-border);
+}
+.dfy-light .dfy-tabs button { position:relative; display:flex; cursor:pointer; align-items:center; justify-content:center; gap:0.375rem; padding-left:0.375rem; padding-right:0.375rem; padding-top:0.75rem; padding-bottom:0.75rem; font-size:0.75rem; line-height:1rem; color:var(--dfy-muted);
+  background:transparent; border:0; font-family:inherit;
+}
+.dfy-light .dfy-tabs button:hover { background-color:var(--dfy-page); color:var(--dfy-heading); }
+.dfy-light .dfy-tabs button[aria-pressed=true] { font-weight:600; color:var(--dfy-heading);
+}
 .dfy-light .dfy-tabs button[aria-pressed=true]::after {
   content:'';
-  position: absolute;
-  left: 0.25rem;
-  right: 0.25rem;
-  bottom: -1px;
-  height: 0.125rem;
-  --tw-bg-opacity: 1;
-  background-color: rgb(24 24 27 / var(--tw-bg-opacity, 1));
+  position:absolute;
+  left:0.25rem;
+  right:0.25rem;
+  bottom:-1px;
+  height:0.125rem; background-color:var(--dfy-text);
 }
-.dfy-light .dfy-page {
-  border-bottom-right-radius: 0.75rem;
-  border-bottom-left-radius: 0.75rem;
-  --tw-bg-opacity: 1;
-  background-color: rgb(250 250 250 / var(--tw-bg-opacity, 1));
-  padding: 1rem; }
+.dfy-light .dfy-page { border-bottom-right-radius:0.75rem; border-bottom-left-radius:0.75rem; padding:1rem; background-color:var(--dfy-page);
+}
 .dfy-light .dfy-page > :last-child { margin-bottom:0 !important; }
-.dfy-light .dfy-heading,.dfy-light .dfy-stat > :first-child {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem; }
-.dfy-light .dfy-stat > .dfy-number {
-  margin-bottom: 0.25rem;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.75rem;
-  --tw-text-opacity: 1;
-  color: rgb(9 9 11 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-bar {
-  margin-top: 0.5rem;
-  display: flex;
-  height: 0.25rem;
-  overflow: hidden;
-  border-radius: 9999px;
-  --tw-bg-opacity: 1;
-  background-color: rgb(244 244 245 / var(--tw-bg-opacity, 1)); }
-.dfy-light .dfy-bar span { background:#18181b; }
-.dfy-light .dfy-bar span:nth-child(2) { background:#71717a; }
-.dfy-light .dfy-bar span:nth-child(3) { background:#e4e4e7; }
-.dfy-light .dfy-mood {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 0.75rem; }
+.dfy-light .dfy-heading,.dfy-light .dfy-stat > :first-child { display:flex; align-items:center; gap:0.5rem;
+}
+.dfy-light .dfy-stat > .dfy-number { margin-bottom:0.25rem; font-size:1.25rem; font-weight:600; line-height:1.75rem; color:var(--dfy-heading);
+}
+.dfy-light .dfy-bar { margin-top:0.5rem; display:flex; height:0.25rem; overflow:hidden; border-radius:9999px; background-color:var(--dfy-subtle);
+}
+.dfy-light .dfy-bar span { background:var(--dfy-text); }
+.dfy-light .dfy-bar span:nth-child(2) { background:var(--dfy-secondary); }
+.dfy-light .dfy-bar span:nth-child(3) { background:var(--dfy-border); }
+.dfy-light .dfy-mood { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:center; gap:0.75rem;
+}
 .dfy-light .dfy-meter + .dfy-meter { margin-top:6px; }
-.dfy-light .dfy-meter {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  --tw-text-opacity: 1;
-  color: rgb(82 82 91 / var(--tw-text-opacity, 1)); }
-.dfy-light .dfy-meter .dfy-bar {
-  margin-top: 0px;
-  flex: 1 1 0%; }
-.dfy-light .dfy-console {
-  border-radius: 0.5rem;
-  --tw-bg-opacity: 1;
-  background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
-  font-size: 0.75rem;
-  line-height: 1rem; border:1px solid #e4e4e7; }
-.dfy-light .dfy-console article {
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem; }
-.dfy-light .dfy-console article + article { border-top:1px solid #e4e4e7; }
-.dfy-light .dfy-console article:hover {
-  --tw-bg-opacity: 1;
-  background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1)); }
+.dfy-light .dfy-meter { display:flex; align-items:center; gap:0.5rem; font-size:0.75rem; line-height:1rem; color:var(--dfy-muted);
+}
+.dfy-light .dfy-meter .dfy-bar { margin-top:0px; flex:1 1 0%;
+}
+.dfy-light .dfy-console { border-radius:0.5rem; font-size:0.75rem; line-height:1rem; background-color:var(--dfy-inset); border:1px solid var(--dfy-border);
+}
+.dfy-light .dfy-console article { padding-left:0.75rem; padding-right:0.75rem; padding-top:0.5rem; padding-bottom:0.5rem;
+}
+.dfy-light .dfy-console article + article { border-top:1px solid var(--dfy-border); }
+.dfy-light .dfy-console article:hover { background-color:var(--dfy-surface); }
 .dfy-light .dfy-console button { font-family:inherit; }
 .dfy-light .dfy-console article > button { margin-top:4px; }
 @container (max-width:640px) {
@@ -2778,6 +2656,8 @@ var settings = (() => {
     const [err, setErr] = React.useState("");
     const [msg, setMsg] = React.useState("");
     const [busy, setBusy] = React.useState(false);
+    const [rolesBusy, setRolesBusy] = React.useState(false);
+    const allBusy = busy || rolesBusy;
     const flash = (text) => {
       setMsg(text);
       setTimeout(() => setMsg(""), 6e3);
@@ -2785,10 +2665,10 @@ var settings = (() => {
     const shared = { tab, jget, jpost, setErr, setMsg, flash };
     const overview = useOverview(shared);
     const { state, info, load } = overview;
-    const { openDir, renderDir } = useDirectory({ ...shared, busy, setBusy }, overview);
+    const { openDir, renderDir } = useDirectory({ ...shared, busy: allBusy, setBusy }, overview);
     const renderTuning = useTuning(shared);
     const { renderInject, invalidateInjection } = useInjection(shared);
-    const renderRoles = useRoles({ ...shared, busy, setBusy });
+    const { renderRoles, onBindingSnapshot } = useRoles({ ...shared, initial, busy: allBusy, setBusy: setRolesBusy });
     const pages = {
       roles: renderRoles,
       status: () => h(Status, { state }),
@@ -2802,8 +2682,8 @@ var settings = (() => {
     return h(
       React.Fragment,
       null,
-      h(Header, { connection: overview.connection, refresh: load, settings: () => setTab("tuning"), busy }),
-      h(Binding, { initial, jget, jpost, busy, setBusy, setErr, flash, invalidateInjection }),
+      h(Header, { connection: overview.connection, refresh: load, settings: () => setTab("tuning"), busy: allBusy }),
+      h(Binding, { initial, jget, jpost, busy: allBusy, setBusy, setErr, flash, invalidateInjection, onBindingSnapshot }),
       h(
         "nav",
         { className: "dfy-tabs", "aria-label": "记忆插件" },

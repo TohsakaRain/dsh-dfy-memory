@@ -27,7 +27,7 @@ export function Status({state}) {
             h('div',{className:'dfy-bar'},h('span',{style:{width:percent}})),h('code',null,percent));
         }))),
       (snap || (mood && !mood.faded)) && h('details', { style: { fontSize: 12, lineHeight: 1.8 } },
-        h('summary', { style: { cursor: 'pointer', color:'#52525b' } }, '查看状态详情'),
+        h('summary', { style: { cursor: 'pointer', color:'var(--dfy-muted)' } }, '查看状态详情'),
         mood && !mood.faded && h('div', null, '心情强度 ' + mood.effective),
         ...feelings.filter(f => f.cause && f.cause !== mood?.cause).map(f =>
           h('div', { key: f.type }, f.name + ' · ' + f.cause)),

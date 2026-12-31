@@ -53,11 +53,21 @@ try {
   }
   await ctx.plugin(AgentRegistry);
   // A real unpublished DSH session with a synthetic stream. No provider is registered.
-  await ctx.plugin(requireDSH('@deepseek-ai/dsh-session').SessionStore);
+  const legacyStore=requireDSH('@deepseek-ai/dsh-session').SessionStore;
+  const store=legacyStore?null:requireDSH('@deepseek-ai/dsh-session-store');
+  await ctx.plugin(legacyStore??store.SessionStore);
+  // Newer stores require SessionData and keep unannounced store entries
+  // read-only. Construct a writable, detached fixture for this scope test.
+  function unpublished(id,options){
+    if(legacyStore)return ctx.sessions.prepare(id,options);
+    const {ArraySessionData}=requireDSH('@deepseek-ai/dsh-session-data');
+    const header={id,version:4,createdAt:Date.now(),isSeeded:false,delegationDepth:0,...options.meta};
+    return store.Session.fromData(new ArraySessionData({header,events:[],inheritedEventCount:0},ctx.sessionData),{mode:'create'});
+  }
   const {requestReflection}=await import('../lib/reflection-request.js');
   let prepared;
-  const sessions={prepare(id,options){prepared=id;return ctx.sessions.prepare(id,options);},
-    get:id=>ctx.sessions.get(id)};
+  const sessions={prepare:ctx.sessions.prepare.bind(ctx.sessions),
+    get(id){prepared=id;return ctx.sessions.get(id);}};
   const llm={async *stream(input){
     assert.equal(input.messages.length,1);
     assert.deepEqual(input.tools,[]);
@@ -65,9 +75,15 @@ try {
     yield {type:'text-delta',index:0,text:'{"action":"rest"}'};
     yield {type:'finish',reason:{kind:'stop'}};
   }};
-  const decision=await requestReflection({sessions,llm},{provider:'fixture',model:'fixture'},
-    {candidates:[],maxBody:1200},new AbortController().signal);
-  assert.deepEqual(decision,{action:'rest'});
+  // Match the Web host's module resolution without replacing session construction.
+  const entry=process.argv[1];
+  try {
+    process.argv[1]=path.resolve(modules,'@deepseek-ai/dsh/lib/bin.js');
+    const decision=await requestReflection({sessions,llm,get:key=>ctx.get(key)},{provider:'fixture',model:'fixture'},
+      {candidates:[],maxBody:1200},new AbortController().signal);
+    assert.deepEqual(decision,{action:'rest'});
+    assert.match(prepared,/^reflect-/);
+  } finally {process.argv[1]=entry;}
   assert.equal(ctx.sessions.get(prepared),undefined);
   assert.equal(ctx.agents.get(prepared),undefined);
   // Feed real DSH message envelopes and the paired serializer to the passive-wait tracker.
@@ -75,7 +91,7 @@ try {
     const {trackWait}=await import('../lib/solitude-wait.js');
     const {createAssistantMessage,createToolResultMessage}=requireDSH('@deepseek-ai/dsh-llm');
     const serialize=bridge?(await import(pathToFileURL(path.join(bridge,'src','qq-model-view.js')))).serializeModelData:JSON.stringify;
-    const tracker=trackWait(), chat=ctx.sessions.prepare(randomUUID(),{meta:{}});
+    const tracker=trackWait(), chat=unpublished(randomUUID(),{meta:{}});
     const key='private:123',callId='fixture-call',name='mcp__snowluma__qq_wait_for_messages';
     const args=JSON.stringify({key,purpose:'messages'});
     const message=createAssistantMessage({source:{provider:'fixture',model:'fixture'},
@@ -116,7 +132,8 @@ try {
     revision++;
   }
   async function start(id,preset=personal?'default':'qq-chat-v2'){
-    const a={id,session:{id,header:{agentPreset:preset,cwd:dir}}};
+    const meta={agentPreset:preset,cwd:dir};
+    const a={id,session:legacyStore?{id,header:meta}:unpublished(id,{meta})};
     const scope=createScope(ctx,a);
     a.ctx=scope.ctx;
     const detach=ctx.agents.enter(a);
@@ -297,7 +314,9 @@ try {
   assert.equal(first.source?.kind,'dfy-memory');
   assert.match(first.content[0].text,/虚构灯塔测试/);
   assert.equal((await proposal(a,3,2)).messages.length,1);
-  ctx.emit('session/event',a.session,{type:'user/message',data:first});
+  const event=legacyStore?{type:'user/message',data:first}:
+    a.session.append('user/message',{id:randomUUID(),role:'user',...first},{surfaceOp:'append'});
+  ctx.emit('session/event',a.session,event);
   assert.doesNotMatch((await proposal(a,4)).messages[0].content[0].text,/虚构灯塔测试/);
   await setDelivery('snapshot');
   assert.match((await bridgePlan()).full,/虚构灯塔测试/);

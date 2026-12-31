@@ -51,6 +51,92 @@ function fixture(t) {
   return {dir,binding, agent, analysis, proof, mark, events, emit, start, user, answer, next, end};
 }
 
+test('A4 authenticated snapshots and tool receipts join by scope, direction and ID across days',t=>{
+  let db;
+  t.after(()=>db?.close());
+  const f=fixture(t),{binding,agent,dir,start,user,end,proof,emit,events}=f;
+  const file=path.join(dir,'history.sqlite'),{grant,boundAt:ts}=binding.read();
+  const date=dayOf(ts),tomorrow=new Date(ts);
+  tomorrow.setDate(tomorrow.getDate()+1);
+  const next=dayOf(tomorrow);
+  const open=()=>openChatJournal({file,binding,agent,chatQQOwner:'123'});
+  db=open();
+  const receive=(...events)=>db.receive({grant,events});
+  const input={id:'-42',platform:'-42',direction:'in',ts,precision:'local-ms',text:'same',refs:[],status:'received'};
+  const pending={...input,id:'attempt',platform:null,direction:'out',status:'unknown'};
+  const sent={...pending,status:'sent',platform:'-42'};
+  assert.deepEqual(receive(input,input,pending),['inserted','duplicate','inserted']);
+  const entry={messageId:-42,isOwner:true,text:'truncated 【本次消息快照】'};
+  const packet='【本次消息快照】\n'+JSON.stringify({messages:[entry],recent:[entry,
+    {isSelf:true,messageId:'-42'},{isOwner:true,seq:42},{messageId:42},
+    {isOwner:true,userId:456,messageId:-42}]})+'\n以上消息';
+  db.register(proof('direct'));
+  start();user('direct','same');end();
+  start();user('wake',packet);
+  for(let i=0;i<130;i++)emit('test/padding',{});
+  const tool=(callId,body)=>{
+    emit('tool/call',{name:'mcp__qq_send_message',callId,arguments:'never import'});
+    emit('tool/result',{message:{toolCallId:callId,content:[{type:'text',text:JSON.stringify(body)}]}});
+  };
+  tool('valid',{ok:true,key:'private:123',sent:2,messageIds:[-42,99]});
+  tool('other',{ok:true,key:'group:123',messageId:-42});
+  tool('old',{ok:true,key:'private:123',sent:1});
+  end();
+  for(const e of events)e.time=e.seq<5?ts:tomorrow.getTime();
+  db.flush();
+  assert.equal(db.reconcile(date).links.length,0);
+  assert.ok(db.register(proof('wake','qq-wake')));
+  db.flush();
+  const before=db.reconcile(date);
+  assert.deepEqual(before.rows.map(r=>r.source),['dsh','qq','qq']);
+  assert.deepEqual(before.links.map(l=>l.status),['received']);
+  assert.equal(db.reconcile(next).gaps.filter(g=>g.reason==='unmatched').length,3);
+  assert.deepEqual(receive(sent,sent,pending),['updated','duplicate','duplicate']);
+  const after=db.reconcile(date);
+  assert.deepEqual(after.rows.map(r=>r.text),['same','same','same']);
+  assert.deepEqual(after.links.map(l=>l.kind),['snapshot','snapshot','tool']);
+  assert.deepEqual(after.links.map(l=>l.id),[after.rows[1].id,after.rows[2].id,after.rows[2].id]);
+  assert.equal(after.links[2].part,0);
+  const report=db.reconcile(next);
+  assert.deepEqual(report.rows,[]);
+  assert.deepEqual(report.gaps.map(g=>g.reason).sort(),
+    ['missing-direction','missing-id','no-receipt-id','no-receipt-id','peer-mismatch','unmatched']);
+  assert.doesNotMatch(JSON.stringify(report),/truncated|never import|private:123/);
+  db.close();db=open();
+  assert.deepEqual(db.reconcile(date),after);
+  assert.equal(db.removeDay(date),3);
+  assert.deepEqual(db.reconcile(date),{rows:[],links:[],gaps:[]});
+  assert.deepEqual(db.reconcile(next),report);
+  assert.deepEqual(receive(input,sent),['deleted','deleted']);
+  binding.change('other',1);
+  agent.session.snapshotEvents=()=>assert.fail('retired history read');
+  assert.equal(db.reconcile(date),null);
+});
+
+test('A4 ignores quoted, background, ambiguous and conflicted snapshot evidence',t=>{
+  let db;
+  t.after(()=>db?.close());
+  const {dir,binding,agent,proof,start,user,end,events}=fixture(t);
+  db=openChatJournal({binding,agent,file:path.join(dir,'scope.sqlite')});
+  const packet='【本次消息快照】\n{"messages":[{"isOwner":true,"messageId":5}]}\n以上消息';
+  for(const [id,origin] of [['direct','dsh-direct'],['bg','background'],['mixed','qq-wake'],['conflict','qq-wake'],['bad','qq-wake']]){
+    db.register(proof(id,origin));
+    start();user(id,id==='bad'?packet+ '\n'+packet:packet);
+    if(id==='mixed')user('other',packet);
+    end();
+  }
+  const time=binding.read().boundAt;
+  for(const e of events)e.time=time;
+  db.flush();
+  assert.equal(db.register(proof('conflict','background')),false);
+  const result=db.reconcile(dayOf(time));
+  assert.deepEqual(result.rows.map(r=>r.text),[packet]);
+  assert.deepEqual(result.links,[]);
+  assert.deepEqual(result.gaps.map(g=>g.reason),['ambiguous-turn','invalid-packet']);
+  agent.session.snapshotEvents=(a,b)=>{binding.change('other',1);return events.slice(a,b);};
+  assert.equal(db.reconcile(dayOf(time)),null);
+});
+
 test('A2 auto capture survives a cold agent, failed flush, reload and A-B-A rotation',t=>{
   t.mock.timers.enable({apis:['setTimeout','setInterval']});
   const {dir,binding,agent,events,start,user,answer,end,proof}=fixture(t);
@@ -121,6 +207,25 @@ function journalFixture(t){
   return {...f,open,file};
 }
 
+test('A2 direct image references use message positions without media or path disclosure',t=>{
+  const f=journalFixture(t);
+  const db=f.open();
+  db.register(f.proof('image'));
+  f.start();
+  f.emit('user/message',{id:'fixture',source:{kind:'user',rpcId:'image'},
+    content:[{type:'image',data:'fixture-media',name:'fixture-path'}]},'append');
+  f.answer('answer');
+  f.end();
+  assert.equal(db.flush().inserted,2);
+  const date=dayOf(f.events[0].time);
+  const rows=db.day(date);
+  assert.deepEqual(rows.map(r=>r.status),['appended','completed']);
+  assert.match(rows[0].refs[0],/^image:[a-f0-9]{64}$/);
+  assert.doesNotMatch(JSON.stringify(rows),/fixture-media|fixture-path/);
+  assert.equal(db.removeDay(date),2);
+  assert.deepEqual(db.day(date),[]);
+});
+
 test('A2 batches a long turn, preserves the answer across a boundary and replays late evidence',t=>{
   const f=journalFixture(t);
   let db=f.open();
@@ -181,6 +286,12 @@ test('A2 stores same-day direct text across restart and resumes at open turn',t=
   db=open();
   assert.equal(db.flush().inserted,0);
   assert.deepEqual(db.day(dayOf(events[0].time)).map(e=>e.text),['  question  ','final']);
+  assert.ok(db.register(proof('second')));
+  start();user('second','  question  ');answer('final');end();
+  assert.equal(db.flush().inserted,2);
+  db=open();
+  assert.equal(db.flush().inserted,0);
+  assert.deepEqual(db.day(dayOf(events[0].time)).map(e=>e.text),['  question  ','final','  question  ','final']);
 });
 
 test('A2 late evidence replays a completed turn once and excludes other sources',t=>{

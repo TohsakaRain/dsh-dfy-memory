@@ -8,6 +8,7 @@ import {openChatJournal} from '../lib/chat-journal.js';
 
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dfy-journal-bench-'));
 const binding=createBinding({bindingFile:path.join(tmp,'binding.json')});
+const mib=()=>process.memoryUsage().rss/1048576;
 let journal;
 try {
   binding.change('fixture',0);
@@ -35,6 +36,8 @@ try {
   async function measure(name,steps,append){
     const durations=[];
     reads=0;
+    const rssStart=mib();
+    const wallStart=performance.now();
     for(let i=0;i<steps;i++){
       append(i);
       let batch;
@@ -46,10 +49,16 @@ try {
         if(batch.more)await new Promise(resolve=>setImmediate(resolve));
       }while(batch.more);
     }
-    durations.sort((a,b)=>a-b);
+    const wallMs=performance.now()-wallStart;
+    assert.ok(durations.length>0,'没有计时样本');
+    const sorted=durations.slice().sort((a,b)=>a-b);
     const ms=n=>Number(n.toFixed(2));
-    console.log(name,{reads,batches:durations.length,p95:ms(durations[Math.floor(durations.length*.95)]),
-      max:ms(durations.at(-1)),total:ms(durations.reduce((a,b)=>a+b,0))});
+    const at=p=>ms(sorted[Math.ceil(p*sorted.length)-1]);
+    console.log(name,{reads,batches:durations.length,samples:durations.length,
+      p50Ms:at(.5),p95Ms:at(.95),maxMs:ms(sorted.at(-1)),totalMs:ms(durations.reduce((a,b)=>a+b,0)),
+      rssStartMiB:ms(rssStart),rssEndMiB:ms(mib()),wallMs:ms(wallMs),mode:'sync-flush',
+      // Original fields kept for comparison with earlier reports.
+      p95:at(.95),max:ms(sorted.at(-1)),total:ms(durations.reduce((a,b)=>a+b,0))});
   }
   await measure('backlog',1,()=>{for(let i=1;i<=10000;i++){start(i);end(i);}});
   await measure('long turn',100,i=>{

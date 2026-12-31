@@ -26,6 +26,8 @@ npm.cmd run preview:ui
 
 ## 构建与验证
 
+面板通过 `prefers-color-scheme` 实时跟随系统深浅色设置。配色变量限定在面板内，内联样式和样式表共用。数字、日志、路径、时间和表单统一继承面板字体。对话模型由 DSH 原生界面管理。浏览器回归覆盖同页切换、输入草稿保留和深色窄屏。
+
 ~~~powershell
 npm.cmd run build:ui
 npm.cmd run test:ui

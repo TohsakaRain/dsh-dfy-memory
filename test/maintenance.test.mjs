@@ -29,6 +29,17 @@ function fixture(t) {
   return {state,paths,values,calls,facade,boot,binding,file:path.join(paths.stateDir,'maintenance.json')};
 }
 
+test('A2 suppresses legacy roll in both local modes and rejects manual writes',t=>{
+  const {boot,values,calls,paths,binding}=fixture(t);
+  for(const mode of ['plugin-dsh','plugin-qq']){
+    values.maintenanceMode=mode;
+    boot({chatJournal:true}).tick();
+  }
+  assert.deepEqual(calls,['maintain']);
+  const facade=createMemoryFacade(paths,{binding,chatJournal:true});
+  assert.throws(()=>facade.window.roll([]),/disabled/);
+});
+
 test('single run across timer, restart, local midnight, interval change and rebind',t=>{
   const {boot,calls,state,file,values}=fixture(t);
   const a=boot(),b=boot();

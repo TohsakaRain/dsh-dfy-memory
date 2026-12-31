@@ -31,7 +31,13 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
           if(opts.headers['content-type']!=='application/json')throw Error('Bad media type');
           await new Promise(resolve=>window.releaseSave=resolve);
         }
-        return fn(url,opts);
+        const response=await fn(url,opts);
+        if(path==='state'){
+          const state=await response.json();
+          state.diary.todaySections=0;
+          return Response.json(state);
+        }
+        return response;
       };
     },get(){return this.mock}});
   });
@@ -44,16 +50,36 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   await see('HTTP 503：模拟故障');
   await click('重试');
   await see('此刻的感受与精力');
+  const diary=page.locator('.dfy-stat').filter({hasText:'今天日记'});
+  await diary.getByText('还没写').waitFor();
+  fs.mkdirSync('artifacts/ui',{recursive:true});
+  for(const colorScheme of ['light','dark','light']){
+    await page.emulateMedia({colorScheme});
+    const card=await diary.evaluate(el=>{
+      const value=getComputedStyle(el.querySelector('.dfy-number'));
+      const style=getComputedStyle(el);
+      return {scheme:style.colorScheme,bg:style.backgroundColor,text:value.color,bodyFont:style.fontFamily,font:value.fontFamily};
+    });
+    assert.equal(card.scheme,colorScheme);
+    assert.equal(card.font,card.bodyFont);
+    assert.doesNotMatch(card.font,/monospace/i);
+    assert.equal(card.bg,colorScheme==='dark'?'rgb(32, 32, 36)':'rgb(255, 255, 255)');
+    assert.equal(card.text,colorScheme==='dark'?'rgb(250, 250, 250)':'rgb(9, 9, 11)');
+    await diary.screenshot({path:'artifacts/ui/diary-'+colorScheme+'.png'});
+  }
   assert.doesNotMatch(await page.locator('#panel').textContent(),/undefined|NaN/);
   for(const width of [1000,390]){
     await page.setViewportSize({width,height:820});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    fs.mkdirSync('artifacts/ui',{recursive:true});
     await page.screenshot({path:'artifacts/ui/status-'+width+'.png',fullPage:true});
   }
   await click('数据目录');
   const dir=page.getByPlaceholder('D:\\Preview');
   await dir.fill('D:\\Draft');
+  await page.emulateMedia({colorScheme:'dark'});
+  assert.equal(await dir.inputValue(),'D:\\Draft');
+  assert.equal(await dir.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(32, 32, 36)');
+  await page.emulateMedia({colorScheme:'light'});
   await click('检查');
   await see('不存在（保存时新建）');
   await click('注入');
@@ -152,15 +178,18 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   assert.deepEqual(errors,[]);
 });
 
-test('离线浅色面板可刷新、切换设置和筛选日志',async t=>{
+test('离线深色面板可刷新、切换设置和筛选日志',async t=>{
   const browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});
   t.after(()=>browser.close());
-  const page=await browser.newPage();
+  const page=await browser.newPage({colorScheme:'dark'});
   page.setDefaultTimeout(4000);
   const file='artifacts/ui/preview.html';
   fs.mkdirSync('artifacts/ui',{recursive:true});
   fs.writeFileSync(file,await preview(0,true));
   await page.goto(pathToFileURL(file).href);
+  const diary=page.locator('.dfy-stat').filter({hasText:'今天日记'});
+  await diary.getByText('3 段').waitFor();
+  assert.equal(await diary.evaluate(el=>getComputedStyle(el).colorScheme),'dark');
   const click=name=>page.getByRole('button',{name,exact:true}).click();
   await page.getByText('已连接',{exact:true}).waitFor();
   await click('刷新');
@@ -171,6 +200,8 @@ test('离线浅色面板可刷新、切换设置和筛选日志',async t=>{
     await page.setViewportSize({width,height:840});
     for(const tab of await page.locator('.dfy-tabs button').all()){
       await tab.click();
+      const fonts=await page.locator('.dfy-shell').evaluate(root=>new Set(Array.from(root.querySelectorAll('*'),el=>getComputedStyle(el).fontFamily)).size);
+      assert.equal(fonts,1,await tab.innerText());
       assert.equal(await tab.getAttribute('aria-pressed'),'true');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),await tab.innerText());
     }
@@ -181,19 +212,10 @@ test('离线浅色面板可刷新、切换设置和筛选日志',async t=>{
   await click('选择会话');
   await page.getByRole('button',{name:/虚构会话/}).click();
   await click('确认绑定');
-  await click('选择对话模型');
-  const model=page.getByRole('combobox',{name:'对话模型',exact:true});
-  await model.selectOption('1');
-  const effort=page.getByRole('combobox',{name:'思考强度',exact:true});
-  await effort.selectOption('high');
-  await click('应用到当前会话');
-  await page.getByText('已更新当前会话的对话模型').waitFor();
-  await click('刷新模型');
-  await page.getByText('demo / second / high').waitFor();
-  assert.equal(await effort.inputValue(),'high');
+  assert.doesNotMatch(await page.locator('.dfy-shell').innerText(),/选择对话模型|模型未提供|思考强度/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await click('解除绑定');
   await click('确认解绑');
   await page.getByText('未绑定',{exact:true}).first().waitFor();
-  assert.equal(await model.count(),0);
+  assert.equal(await page.getByRole('combobox',{name:'对话模型'}).count(),0);
 });

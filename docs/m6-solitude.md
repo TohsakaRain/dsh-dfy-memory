@@ -21,7 +21,7 @@
 
 - 复用插件 config.autonomy。默认本地时间 9 点至 22 点，空闲 30 分钟，每 15 分钟检查一次。可配置整数 startHour、endHour、idleMinutes、checkMinutes，时段不跨午夜。宿主每 30 秒检查是否到期。沿用 dailyLimit、minGapMinutes、leaseSeconds，默认每日 2 次、间隔 240 分钟、租期 120 秒。一次请求最多等待 90 秒。插件执行时技术故障按下文 M7.1d 处理，其他中断仍计入当日领取。
 - 聊天 Agent 已加载时必须空闲、收件箱无待处理输入。开始后监听该会话的收件箱和回合事件，并每两秒检查授权、暂停、状态版本与会话对象。打断使用 AbortSignal，同时停止等待。写入前再次复核，已取消或超时的结果不会补交。
-- 使用 DSH sessions.prepare 创建未发布的一次性 dfy-reflect 会话，单独派发 llm.stream。无需安装 QQ 预设。没有 Agent 注册、聊天历史、自动工具、工作目录、系统快照或 QQ 回复通道。请求只取模型路由和领取允许的材料，可在本地 config.autonomy.roleCore 提供最多 1200 字独处角色摘要。默认不读取 Bridge 角色卡。模型提供方仍会收到已选择的材料，包括允许回顾的手记摘录。
+- 创建未发布的一次性 dfy-reflect 会话，单独派发 llm.stream。0.2.1-rc.3 沿用 `sessions.prepare(id, {meta})`。0.4.0-rc.1 有 `sessionData` 服务，使用宿主入口解析的 `buildSessionHeader`、无写入句柄的 `ArraySessionData` 和 `Session.fromData`。不调用可能打开持久化写入器的 `sessionData.create`，不将独处会话加入 SessionStore。新版构造失败时停在 `session-prepare`，不借用聊天会话。无需安装 QQ 预设。没有 Agent 注册、聊天历史、自动工具、工作目录、系统快照或 QQ 回复通道。请求只取模型路由和领取允许的材料，可在本地 config.autonomy.roleCore 提供最多 1200 字独处角色摘要。默认不读取 Bridge 角色卡。模型提供方仍会收到已选择的材料，包括允许回顾的手记摘录。
 - 不订阅全局模型输出。仅消费本次流的最终文本，忽略推理块，拒绝工具调用、非正常结束和不合法的结果。沿用 [独处协议](autonomy-contracts.md)、[兴趣](r6.md)、[人格成长](r7.md) 和 [反思](r8.md) 的校验与限额。主会话仍只通过已有的近况和回忆权限获取内容。
 - 独处状态文件沿用原版本，新增 executor 和授权摘要 executorScope。进程退出不恢复旧模型流，未完成的领取沿用原租期与冷却。日志不记录正文、会话标识或模型凭据。
 - 设置端 POST /api/dfy-memory/panel/autonomy/executor 使用 mode、revision。run 额外要求 confirm 为 true 和当前 bindingRevision。Bridge 凭据不能切换执行方。插件接管时旧 status 返回不可领取，claim、commit、abort 返回 409，联系策略查询不受影响。
@@ -57,6 +57,10 @@
 
 ## 验证
 
+设置 TEST_DSH_MODULES 指向待测版本的宿主 node_modules，TEST_DSH_DESKTOP 和 TEST_QQ_BRIDGE 指向配套测试依赖及 Bridge 源码。
+
+`node scripts/verify-dsh-profile.mjs --ui --a1 --qq --solitude` 在虚构混合聊天入库后，用独立临时状态和模拟时钟触发一次独处调度，再模拟一次工具调用并要求拒绝。用已落库的绑定聊天验证持久化查询可用，检查两次独处的会话与 Agent 注册、持久化、聊天事件、请求工具列表及聊天归档数据库版本。只有临时插件副本加载探针。
+
 `node scripts/verify-dsh-profile.mjs --standalone --stored` 在临时 DSH 内生成虚构会话，记录一次模型选择并卸载，检查宿主能提供上次使用的模型、模拟独处能提交休息，且没有恢复聊天会话。
 
 使用 TEST_QQ_BRIDGE 指向配套源码。npm test 覆盖模拟时间、预算、并发、权限、取消、超时、迟到输出、切换和成长回顾。npm run test:dsh 用真实 DSH SessionStore 及模拟流检查临时会话与工具隔离。node scripts/verify-dsh-profile.mjs --ui --standalone 验证无桥接预设的设置页观察和回退，npm run test:profile 覆盖配套模式。未进行付费模型调用、真实 QQ 投递、提供方取消计费验证或长期驻留测试。
@@ -67,3 +71,9 @@
 - 技术故障成功登记后，保留尝试记录，释放本次额度和普通冷却。当天按领取时间累计，第 1 次故障后至少等 5 分钟，第 2 次至少等 15 分钟，第 3 次停止当日插件调用。成功不会清零当日故障数。重启保留限制。重试仍可能产生模型费用，普通额度与费用不同。
 - 到时重新检查授权、执行方、暂停、运行时段、空闲、模型和预算。面板最早重试时间已考虑运行时段，实际执行还受检查周期和会话状态影响。没有额外的后台定时器。桥接中断不能申请返还。休息、无效决策、用户打断、过期和未能落盘的失败沿用原计数。
 - 本地验证仅使用虚构数据和模拟模型响应。WorkBuddy 继续使用绑定会话的提供方和模型，无静默切换。真实故障归因需参考部署后产生的新记录。
+
+## M9 会话构造诊断与兼容约定
+
+- 本地运行日志的 `autonomy` 行在 `source=reflect`、`result=error`、`reason=session-prepare` 时可带 `prepareStep`，取值固定为 `service`（读取宿主能力）、`legacy`（旧版 prepare）、`resolve`（定位宿主分包）、`load`（加载及导出检查）、`header`、`data`、`construct`、`isolation`（身份/预设/未注册/方法检查）。该字段只写本地日志，不进入尝试历史、面板或 Bridge；旧日志没有它仍可读取，后续成功或模型错误不会携带上一次的步骤。
+- 领取前除 `sessions.prepare` 与模型流外，还确认 `host.sessions.get` 可用；缺少任一能力时在领取前显示 `host-unavailable`，不占用技术中断计数。进入 `session-input`、模型阶段后的失败保持原分类。
+- 已加载会话沿用其请求头模型，已卸载只用保存的 `modelSelection.lastUsed`；旧版走 `sessions.prepare`，有 `sessionData` 服务时用宿主入口解析的 `buildSessionHeader`、`ArraySessionData` 与 `Session.fromData`。未在真实副本证明“启动器与宿主包分离”前不增加第二解析锚点；这一格需在可丢弃临时宿主上用 `scripts/verify-dsh-profile.mjs`、`scripts/verify-solitude-profile.mjs` 与 `scripts/verify-stored-route.mjs` 复核。
