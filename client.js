@@ -2484,7 +2484,7 @@ var settings = (() => {
       null,
       h("span", { className: "dfy-logo" }, icon("Fish")),
       h("h2", null, "大肥鱼记忆"),
-      h("code", { className: "dfy-version" }, "v0.16.0"),
+      h("code", { className: "dfy-version" }, "v0.17.0"),
       h(
         "div",
         { className: "dfy-service" },
