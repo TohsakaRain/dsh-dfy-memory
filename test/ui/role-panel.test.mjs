@@ -29,10 +29,11 @@ async function installAppMock(page){
     window.addEventListener('dfy-binding-change',()=>fx.events++);
     const snapshot=id=>{
       const c=cards[id];
-      const base=c?{ok:true,version:c.version,paused:c.view.paused,readOnly:c.view.readOnly,
-        choices:[{id:c.card.id,name:c.card.name}],card:c.card,history:c.history.slice().reverse(),
+      const card=c?{...c.card,modular:c.card.modular===true,modules:c.card.modules??{safety:'',external:''}}:null;
+      const base=c?{ok:true,apiVersion:2,version:c.version,paused:c.view.paused,readOnly:c.view.readOnly,
+        choices:[{id:c.card.id,name:c.card.name}],card,history:c.history.slice().reverse(),
         policy:{...c.view.policy},confirmed:c.view.confirmed}
-        :{ok:true,version:'V-empty',paused:false,readOnly:false,choices:[],card:null,
+        :{ok:true,apiVersion:2,version:'V-empty',paused:false,readOnly:false,choices:[],card:null,
           policy:{enabled:false,bridge:'absent',provider:'none',conflict:false},confirmed:null};
       const result={...base,...fx.overrides};
       for(const key of fx.omit)delete result[key];
@@ -210,8 +211,8 @@ async function hookHarness(){
   return '<!doctype html><html><body><div id="panel"></div><script>'+js+'</script></body></html>';
 }
 
-const snapshot=(id,name,text,revision=1)=>({ok:true,version:'V-'+id+'-'+revision,paused:false,readOnly:false,
-  choices:[{id,name}],card:{id,name,revision,at:1000,by:'owner',
+const snapshot=(id,name,text,revision=1)=>({ok:true,apiVersion:2,version:'V-'+id+'-'+revision,paused:false,readOnly:false,
+  choices:[{id,name}],card:{id,name,revision,at:1000,by:'owner',modular:false,modules:{safety:'',external:''},
     sections:[{id:id+'s1',title:'身份',text,editable:false},{id:id+'s2',title:'近况',text:'原文',editable:true}]},
   history:[{revision,at:1000,by:'owner'}],
   policy:{enabled:false,bridge:'absent',provider:'none',conflict:false},confirmed:null});
@@ -433,7 +434,7 @@ test('C09 describeRoleAccess orders reasons and never infers writability from mi
   assert.equal(await call({paused:false},{}),'当前不可自主修改：章节未授权');
   assert.equal(await call({paused:false},{editable:null}),'当前不可自主修改：章节未授权');
   assert.equal(await call({paused:false},{editable:false}),'当前不可自主修改：章节未授权');
-  assert.equal(await call({readOnly:false,paused:false},{editable:true}),'当前允许圆子自主修改');
+  assert.equal(await call({readOnly:false,paused:false},{editable:true}),'当前允许大肥鱼自主修改');
 });
 
 test('C09 role page shows saved grant separately from current reason; read-only hides write entries',async ctx=>{
@@ -456,7 +457,7 @@ test('C09 role page shows saved grant separately from current reason; read-only 
   assert.match(t,/插件正式卡「甲卡」 · 修订 1/);
   assert.match(t,/用户专属（未授权）/);
   assert.match(t,/当前不可自主修改：章节未授权/);
-  assert.match(t,/当前没有任何允许圆子自主修改的章节。开放步骤：编辑章节与权限 → 允许圆子修改 → 保存修订 → 重新读取。/);
+  assert.match(t,/当前没有任何允许大肥鱼自主修改的章节。开放步骤：编辑章节与权限 → 允许大肥鱼修改 → 保存修订 → 重新读取。/);
   assert.equal(await page.locator('.dfy-page fieldset input[type=checkbox]').count(),0);
   const injection=page.locator('.dfy-page label',{hasText:'角色卡注入'}).locator('input[type=checkbox]');
   assert.equal(await injection.count(),1);
@@ -483,14 +484,14 @@ test('C09 role page shows saved grant separately from current reason; read-only 
   assert.equal((await labels(page)).filter(([kind,body])=>kind==='roles'&&body.action!=='read').length,0);
   await checks.nth(1).check();
   await page.getByRole('button',{name:'保存修订',exact:true}).click();
-  await page.getByText('圆子可改（已授权）').waitFor();
+  await page.getByText('大肥鱼可改（已授权）').waitFor();
   t=await text();
   assert.match(t,/插件正式卡「甲卡」 · 修订 2/);
-  assert.equal((t.match(/圆子可改（已授权）/g)||[]).length,1);
+  assert.equal((t.match(/大肥鱼可改（已授权）/g)||[]).length,1);
   assert.equal((t.match(/用户专属（未授权）/g)||[]).length,1);
-  assert.match(t,/当前允许圆子自主修改/);
+  assert.match(t,/当前允许大肥鱼自主修改/);
   assert.match(t,/当前不可自主修改：章节未授权/);
-  assert.doesNotMatch(t,/当前没有任何允许圆子自主修改的章节/);
+  assert.doesNotMatch(t,/当前没有任何允许大肥鱼自主修改的章节/);
   const edits=(await labels(page)).filter(([kind,body])=>kind==='roles'&&body.action==='edit');
   assert.equal(edits.length,1);
   assert.deepEqual(edits[0][1].sections.map(s=>s.editable),[false,true]);
@@ -499,15 +500,15 @@ test('C09 role page shows saved grant separately from current reason; read-only 
   await page.getByRole('button',{name:'暂停自主修改',exact:true}).click();
   await page.getByRole('button',{name:'恢复自主修改',exact:true}).waitFor();
   t=await text();
-  assert.match(t,/圆子可改（已授权）/);
+  assert.match(t,/大肥鱼可改（已授权）/);
   assert.match(t,/当前不可自主修改：自主修改已暂停/);
-  assert.doesNotMatch(t,/当前允许圆子自主修改/);
+  assert.doesNotMatch(t,/当前允许大肥鱼自主修改/);
 
   // 只读（且仍暂停）：只读优先，所有写入口隐藏，投递策略仍可见。
   await page.evaluate(()=>{window.__fx.overrides={readOnly:true};});
   await readNow(page);
   t=await text();
-  assert.match(t,/圆子可改（已授权）/);
+  assert.match(t,/大肥鱼可改（已授权）/);
   assert.match(t,/当前不可自主修改：只读模式/);
   assert.doesNotMatch(t,/当前不可自主修改：自主修改已暂停/);
   assert.match(t,/投递策略/);
@@ -523,20 +524,20 @@ test('C09 role page shows saved grant separately from current reason; read-only 
   await page.getByRole('button',{name:'恢复自主修改',exact:true}).click();
   await page.getByRole('button',{name:'暂停自主修改',exact:true}).waitFor();
   t=await text();
-  assert.match(t,/当前允许圆子自主修改/);
-  assert.match(t,/圆子可改（已授权）/);
+  assert.match(t,/当前允许大肥鱼自主修改/);
+  assert.match(t,/大肥鱼可改（已授权）/);
 
   // 全部关闭且暂停：暂停优先但仍提示开放步骤；放开后只剩“章节未授权”。
   await page.getByRole('button',{name:'编辑章节与权限',exact:true}).click();
   await page.locator('.dfy-page input[type=checkbox]').nth(1).uncheck();
   await page.getByRole('button',{name:'保存修订',exact:true}).click();
-  await page.getByText('当前没有任何允许圆子自主修改的章节').waitFor();
+  await page.getByText('当前没有任何允许大肥鱼自主修改的章节').waitFor();
   await page.getByRole('button',{name:'暂停自主修改',exact:true}).click();
   await page.getByRole('button',{name:'恢复自主修改',exact:true}).waitFor();
   t=await text();
   assert.equal((t.match(/当前不可自主修改：自主修改已暂停/g)||[]).length,2);
   assert.doesNotMatch(t,/当前不可自主修改：章节未授权/);
-  assert.match(t,/当前没有任何允许圆子自主修改的章节。开放步骤：编辑章节与权限 → 允许圆子修改 → 保存修订 → 重新读取。/);
+  assert.match(t,/当前没有任何允许大肥鱼自主修改的章节。开放步骤：编辑章节与权限 → 允许大肥鱼修改 → 保存修订 → 重新读取。/);
   await page.getByRole('button',{name:'恢复自主修改',exact:true}).click();
   await page.getByRole('button',{name:'暂停自主修改',exact:true}).waitFor();
   t=await text();
@@ -553,13 +554,14 @@ test('C09 role page shows saved grant separately from current reason; read-only 
   assert.match(t,/用户专属（未授权）/);
   assert.match(t,/当前不可自主修改：章节未授权/);
   assert.doesNotMatch(t,/当前不可自主修改：只读模式|当前不可自主修改：自主修改已暂停/);
-  assert.match(t,/当前没有任何允许圆子自主修改的章节/);
+  assert.match(t,/当前没有任何允许大肥鱼自主修改的章节/);
   assert.doesNotMatch(t,/\bundefined\b|NaN/);
   await page.evaluate(()=>{window.__fx.omit=[];});
 
   // 历史恢复流程仍可用：恢复历史版本需要确认，保存的权限随整卡恢复。
   await page.getByRole('button',{name:'重新读取',exact:true}).click();
   await page.waitForTimeout(80);
+  await page.getByRole('tab',{name:'版本历史'}).click();
   const diffButtons=page.getByRole('button',{name:'对比',exact:true});
   assert.ok(await diffButtons.count()>=1);
   await diffButtons.first().click();
@@ -611,7 +613,7 @@ test('C10 delivery policy, conflict and confirmed tri-state never impersonate au
     assert.doesNotMatch(pageText,/已被宿主接收|已生效/);
   }
   assert.equal(seen.size,4);
-  assert.match(await text(),/当前允许圆子自主修改/);
+  assert.match(await text(),/当前允许大肥鱼自主修改/);
 
   // 双开冲突单列；没有写请求，也没有自动开启开关。
   const writesBefore=(await labels(page)).filter(([kind,body])=>kind==='roles'&&body.action!=='read').length;

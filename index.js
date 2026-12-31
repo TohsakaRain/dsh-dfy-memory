@@ -18,6 +18,10 @@ import { bindingOptions, createPluginSettings } from './lib/plugin-settings.js';
 import { DEFAULT_DATA_ROOT, resolvePaths, describePaths } from './lib/data-paths.js';
 import { createMemoryFacade } from './lib/memory-facade.js';
 import { registerTools } from './lib/register-tools.js';
+import { openChatDays } from './lib/chat-days.js';
+import { createChatArchive } from './lib/chat-archive.js';
+import { createChatSummary } from './lib/chat-summary.js';
+import { buildMemoryGuide } from './lib/memory-guide.js';
 
 export { DEFAULT_DATA_ROOT, resolvePaths, describePaths, createMemoryFacade, registerTools, wireSelfInject };
 
@@ -43,8 +47,40 @@ export function apply(ctx, config = {}) {
   const cfgProvider = () => toCfg(settings.tuning().values, paths.memoryDir);
 
   const binding = createBinding(bindingOptions(ctx,config,paths));
+  let chatDays = null;
+  let chatArchive = null;
+  let chatPaused = false;
+  let registered = [];
+  const ensureChatArchive = () => {
+    // Closing chatJournal keeps every archive/summary lifecycle path inert and
+    // leaves legacy Markdown readers in charge. An old database is just data.
+    if (config.chatJournal !== true) return null;
+    if (chatPaused) return null;
+    if (chatArchive?.active?.()) return chatArchive;
+    if (chatArchive) { try { chatDays?.close(); } catch {} chatDays = null; chatArchive = null; }
+    try {
+      const file=path.join(paths.stateDir,'chat-journal.sqlite');
+      const days = openChatDays({file,binding,readOnly:config.readOnlyTools===true});
+      if (!days) {
+        if (config.readOnlyTools===true && fs.existsSync(file))
+          log('[dfy-memory] 聊天归档在只读模式下无法兼容读取，请用可写实例完成数据库升级');
+        return null;
+      }
+      chatDays = days;
+      chatArchive = createChatArchive({days,paths,binding,tuning:settings.tuning});
+      return chatArchive;
+    } catch { return null; }
+  };
+  ctx.effect?.(() => () => {
+    try { chatDays?.close(); } catch {}
+    chatDays = null;
+    chatArchive = null;
+  });
   const facade = createMemoryFacade(paths, { cfgProvider, bridgeConfig, bridgeRoot:bridgeConfig ? path.dirname(bridgeConfig) : "", binding, autonomy:config.autonomy,
     chatJournal:config.chatJournal===true,
+    chatArchive:ensureChatArchive, tuning:settings.tuning,
+    memoryGuide:()=>buildMemoryGuide({names:registered,readOnly:config.readOnlyTools===true,
+      mode:config.chatJournal===true?(ensureChatArchive()?.settings?.()?.mode??null):null}),
     emotionMode:config.emotionMode,owner:settings.owner,readOnlyTools:config.readOnlyTools });
 
   if (config.enabled === false) {
@@ -58,7 +94,7 @@ export function apply(ctx, config = {}) {
   }
   const trace=createRuntimeLog(path.join(paths.stateDir,'logs'),'memory',config.runtimeLog,log);
   // 可选宿主服务。只读取会话摘要，不恢复 Agent，不读取消息。
-  let listener;
+  let listener, chatSummary;
   const archive=config.chatJournal===true && config.readOnlyTools!==true;
   if(archive)ctx.inject?.(['agents'],host=>{
     const active=listenChat({host,binding,file:path.join(paths.stateDir,'chat-journal.sqlite'),trace,
@@ -109,16 +145,17 @@ export function apply(ctx, config = {}) {
   trace('start',{bound:!!initial.chatSessionId,revision:initial.revision,reason:initial.error,
     readOnly:config.readOnlyTools===true,mode:config.emotionMode==='multi'?'multi':'legacy'});
   ctx.effect?.(()=>()=>trace('stop'));
-  let registered = [];
   ctx.effect?.(()=>binding.detachAll);
   const maintenance=createMaintenance({stateDir:paths.stateDir, binding, tuning:settings.tuning,chatJournal:archive,
+    chatArchive:ensureChatArchive,
     facade, trace, readOnly:config.readOnlyTools===true, log:msg=>log('[dfy-memory] '+msg)});
   ctx.effect?.(maintenance.start);
-  const overviewWriter=config.readOnlyTools===true?null:createStateOverviewWriter({
-    stateDir:paths.stateDir,binding,emotionMode:config.emotionMode,readOnly:false,
+  const overviewWriter=createStateOverviewWriter({
+    stateDir:paths.stateDir,binding,emotionMode:config.emotionMode,readOnly:config.readOnlyTools===true,
+    paths,readHealth:()=>ensureChatArchive()?.health?.()??null,
     log:msg=>log('[dfy-memory] '+msg),
   });
-  if(overviewWriter) ctx.effect?.(()=>overviewWriter.start());
+  ctx.effect?.(()=>overviewWriter.start());
   let solitude, storedHost;
   ctx.inject?.(['workspaceRegistry','sessionPersistence','sessionController'],host=>{
     storedHost=host;
@@ -130,12 +167,20 @@ export function apply(ctx, config = {}) {
       busy:()=>worker.busy(),trace});
     const worker=createSolitude({host,binding,stored:()=>storedHost,autonomy:facade.autonomy,config:config.autonomy,
       readOnly:config.readOnlyTools===true,diary,trace});
+    const summary=archive?createChatSummary({host,binding,archive:ensureChatArchive,
+      busy:()=>worker.busy()||diary.running(),stored:()=>storedHost,
+      readOnly:config.readOnlyTools===true,tuning:settings.tuning,trace}):null;
+    chatSummary=summary;
     solitude=worker;
     host.on('session/event',worker.activity);
     host.on('session/event',diary.activity);
+    if(summary)host.on('session/event',summary.activity);
     const stop=worker.start();
     const stopDiary=diary.start();
-    return ()=>{stopDiary();stop();if(solitude===worker) solitude=undefined;};
+    const stopSummary=summary?.start?.() ?? (()=>{});
+    return ()=>{stopSummary();stopDiary();stop();
+      if(chatSummary===summary)chatSummary=undefined;
+      if(solitude===worker) solitude=undefined;};
   });
   watchBoundAgent(ctx,binding,async ({agent} = {}) => {
     const allow = binding.authorize(agent);
@@ -209,7 +254,23 @@ export function apply(ctx, config = {}) {
         },
       });
       const hub = {
+        chatJournal:archive,
         chatQQ:archive && config.chatQQOwner ? batch=>listener?.receive(batch):undefined,
+        pauseChat:value=>{
+          chatPaused=!!value;
+          if(chatPaused){
+            ensureChatArchive()?.pause(true);
+            listener?.pause?.(true);
+            try{chatDays?.close();}catch{}
+            chatDays=null;
+            chatArchive=null;
+          } else {
+            listener?.pause?.(false);
+          }
+        },
+        chatSettings:()=>({enabled:archive,archive:archive?ensureChatArchive():null,
+          readOnly:config.readOnlyTools===true,tuning:settings.tuning}),
+        cancelChatSummary:()=>chatSummary?.interrupt?.(),
         chatQQOwner:config.chatQQOwner,
         chatOrigin:archive?evidence=>{
           if(!listener)throw Error('Chat listener unavailable');

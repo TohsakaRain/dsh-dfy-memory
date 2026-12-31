@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import {pathToFileURL} from 'node:url';
 import {createBinding} from '../lib/session-binding.js';
-import {createChatAnalysis} from '../lib/chat-sources.js';
+import {createChatAnalysis, isSendTool} from '../lib/chat-sources.js';
 import {listenChat} from '../lib/chat-listener.js';
 import {openChatJournal} from '../lib/chat-journal.js';
 import {dayOf} from '../lib/chatlog.js';
@@ -603,5 +603,127 @@ test('installed DSH client, Session and V4 codec preserve request and message id
       assert.deepEqual(analysis.inspect().candidates, []);
       assert.ok(analysis.register(proof(rpcId)));
       assert.deepEqual(analysis.inspect().candidates.map(e=>e.key), ['dsh:'+input.id,'dsh:'+reply.id]);
+  }
+});
+
+test('M10 C05 send tools share one predicate across analysis and reconciliation',t=>{
+  for(const name of ['qq_draw','mcp__qq_draw','qq_send_message','qq_send_private_message','qq_reply'])
+    assert.equal(isSendTool(name),true,name);
+  for(const name of ['read','qq_manual','qq_draw_preview','xqq_draw','',undefined])
+    assert.equal(isSendTool(name),false,String(name));
+  const f=fixture(t);
+  const ids=['draw1','draw2','send1','read1'];
+  for(const id of ids)f.mark(id);
+  for(const [i,name] of ['qq_draw','mcp__qq_draw','qq_send_message'].entries()){
+    f.start();f.user(ids[i],name);f.answer('working',false,[{type:'tool-call',name}]);
+    const callId='c-'+name;
+    f.emit('tool/call',{name,callId});
+    f.emit('tool/result',{message:{toolCallId:callId,content:[{type:'text',text:'{"ok":true,"key":"private:123","sent":1,"messageIds":[-3]}'}]}});
+    f.next();f.answer('sent-final');f.end();
+  }
+  f.start();f.user(ids[3],'read');f.answer('working',false,[{type:'tool-call',name:'read'}]);
+  f.emit('tool/call',{name:'read',callId:'read1'});
+  f.emit('tool/result',{message:{toolCallId:'read1',content:[{type:'text',text:'private result'}]}});
+  f.next();f.answer('visible');f.end();
+  const result=f.analysis.inspect();
+  assert.deepEqual(result.candidates.map(e=>e.text),
+    ['qq_draw','mcp__qq_draw','qq_send_message','read','visible']);
+  assert.doesNotMatch(JSON.stringify(result),/private result|working/);
+
+  const j=fixture(t);
+  const db=openChatJournal({binding:j.binding,agent:j.agent,chatQQOwner:'123',
+    file:path.join(j.dir,'draw.sqlite')});
+  t.after(()=>{try{db.close();}catch{}});
+  const {grant,boundAt:ts}=j.binding.read();
+  const sent=(id,platform)=>({id,direction:'out',ts,precision:'local-ms',text:'sent',refs:[],status:'sent',platform});
+  assert.deepEqual(db.receive({grant,events:[sent('draw-attempt','-9'),sent('send-attempt','-10')]}),
+    ['inserted','inserted']);
+  assert.ok(db.register(j.proof('wake','qq-wake')));
+  j.start();j.user('wake','【本次消息快照】\n{"messages":[]}\n以上消息');
+  for(const [callId,name,id] of [['draw1','qq_draw',-9],['send1','mcp__qq_send_message',-10]]){
+    j.emit('tool/call',{name,callId,arguments:'never import'});
+    j.emit('tool/result',{message:{toolCallId:callId,content:[{type:'text',
+      text:JSON.stringify({ok:true,key:'private:123',sent:1,messageIds:[id]})}]}});
+  }
+  j.end();
+  db.flush();
+  const report=db.reconcile(dayOf(ts));
+  assert.deepEqual(report.links.filter(l=>l.kind==='tool').map(l=>l.id).sort(),
+    report.rows.filter(r=>r.source==='qq').map(r=>r.id).sort());
+  assert.equal(report.links.filter(l=>l.kind==='tool').length,2);
+  assert.equal(report.gaps.length,0);
+  assert.doesNotMatch(JSON.stringify(report),/never import|private:123/);
+  db.close();
+});
+
+test('M10 C06/C07 listener logs error stages and keeps only valid direct and QQ events after recovery',t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const f=fixture(t);
+  const file=path.join(f.dir,'listen.sqlite');
+  const traces=[];
+  let live=f.agent,failing=false,readFail=false;
+  const originalSnapshot=f.agent.session.snapshotEvents;
+  f.agent.session.snapshotEvents=(from,to)=>{
+    if(readFail)throw Error('private exception text');
+    return originalSnapshot(from,to);
+  };
+  const handlers=new Map();
+  const host={agents:{get:id=>{
+    if(failing)throw Error('private agent lookup');
+    return id===live?.id?live:undefined;
+  }},on:(name,fn)=>handlers.set(name,fn)};
+  const trace=(event,fields={})=>traces.push({event,...fields});
+  let worker=listenChat({host,binding:f.binding,file,trace});
+  t.after(()=>{try{worker.stop();}catch{}});
+  assert.deepEqual(traces,[]);
+  // Direct, background and QQ wake turns; only the direct input/answer are chat.
+  for(const [id,origin] of [['bg','background'],['wake','qq-wake'],['direct','dsh-direct']]){
+    assert.ok(worker.register(f.proof(id,origin)));
+    f.start();f.user(id,id+' input');
+    if(id==='direct'){
+      f.answer('tool step',false,[{type:'tool-call',name:'read'}]);
+      f.emit('tool/call',{name:'read',callId:'r1',arguments:'private arguments'});
+      f.emit('tool/result',{message:{toolCallId:'r1',content:[{type:'text',text:'private result'}]}});
+      f.next();f.answer('direct answer');
     }
-  });
+    f.end();
+  }
+  readFail=true;
+  handlers.get('session/event')(f.agent.session,f.events.at(-1));
+  t.mock.timers.tick(1);
+  assert.ok(traces.some(x=>x.event==='chat-journal'&&x.result==='error'&&x.reason==='retry'));
+  assert.doesNotMatch(JSON.stringify(traces),/private exception text/);
+  readFail=false;
+  handlers.get('session/event')(f.agent.session,f.events.at(-1));
+  t.mock.timers.tick(300);
+  // Duplicate notification cannot create another copy.
+  handlers.get('session/event')(f.agent.session,f.events.at(-1));
+  t.mock.timers.tick(1);
+  let db=openChatJournal({binding:f.binding,agent:f.agent,file});
+  try{
+    const rows=db.day(dayOf(f.events[0].time));
+    assert.deepEqual(rows.map(x=>x.text),['direct input','direct answer']);
+    assert.doesNotMatch(JSON.stringify(rows),/private arguments|private result|bg input|wake input/);
+  }finally{db.close();}
+  // A failing flush while the agent is disposed records resume-on-load.
+  readFail=true;
+  handlers.get('agent/disposed')({agent:f.agent});
+  assert.ok(traces.some(x=>x.reason==='resume-on-load'&&x.result==='error'));
+  readFail=false;
+  // A binding change that cannot look up the new agent records detach.
+  failing=true;
+  f.binding.change('chat',f.binding.read().revision);
+  assert.ok(traces.some(x=>x.reason==='detach'&&x.result==='error'));
+  failing=false;
+  worker.stop();
+  // Closing a journal that fails records close without private data.
+  worker=listenChat({host,binding:f.binding,file:path.join(f.dir,'close.sqlite'),trace});
+  const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite');
+  const close=DatabaseSync.prototype.close;
+  DatabaseSync.prototype.close=function(){close.call(this);throw Error('private close detail');};
+  try{worker.stop();}
+  finally{DatabaseSync.prototype.close=close;}
+  assert.ok(traces.some(x=>x.reason==='close'&&x.result==='error'));
+  assert.ok(traces.every(x=>x.event==='chat-journal'&&x.result==='error'));
+  assert.doesNotMatch(JSON.stringify(traces),/private/);
+});

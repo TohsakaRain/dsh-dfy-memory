@@ -31,27 +31,27 @@ const write=(file,finder)=>{
 };
 function validOwnMarkdown(bytes){
   const text=bytes.toString('utf8');
-  const cut=text.lastIndexOf('\n<!-- dfy-state-sha256:');
+  const cut=text.lastIndexOf('\n<!-- dfy-emotion-sha256:');
   if(cut<0)return null;
   const markdown=text.slice(0,cut+1);
-  const match=/^<!-- dfy-state-sha256:([0-9a-f]{64}) -->\n$/.exec(text.slice(cut+1));
+  const match=/^<!-- dfy-emotion-sha256:([0-9a-f]{64}) -->\n$/.exec(text.slice(cut+1));
   if(!match||sha(Buffer.from(markdown,'utf8'))!==match[1])return null;
   return markdown;
 }
 const tmpFiles=dir=>fs.readdirSync(dir).filter(name=>name.endsWith('.tmp'));
 
-test('C20 writer creates state.md on start, follows business changes on the 30s timer and waits for a missing directory',t=>{
+test('C20 writer creates emotion.md on start, follows business changes on the 30s timer and waits for a missing directory',t=>{
   const s=sandbox(t);
   t.mock.timers.enable({apis:['setInterval']});
   fs.mkdirSync(s.stateDir);
   const writer=s.make();
   const stop=writer.start();
   t.after(()=>stop());
-  const target=path.join(s.stateDir,'state.md');
+  const target=path.join(s.stateDir,'emotion.md');
   assert.ok(fs.existsSync(target));
   let bytes=fs.readFileSync(target);
   let markdown=validOwnMarkdown(bytes);
-  assert.ok(markdown&&markdown.startsWith('<!-- dfy-state-overview:v1 -->\n# 当前状态\n'));
+  assert.ok(markdown&&markdown.startsWith('<!-- dfy-emotion-overview:v1 -->\n<a id="top"></a>\n# 当前状态\n'));
   assert.ok(validOwnMarkdown(bytes));
   assert.deepEqual([...new Set(s.logs)],[]);
   // 业务写入新承诺：最迟下一轮反映。
@@ -75,7 +75,7 @@ test('C20 writer creates state.md on start, follows business changes on the 30s 
   assert.equal(fs.existsSync(missing.stateDir),false);
   fs.mkdirSync(missing.stateDir);
   assert.equal(writer2.tick(),'written');
-  assert.ok(fs.existsSync(path.join(missing.stateDir,'state.md')));
+  assert.ok(fs.existsSync(path.join(missing.stateDir,'emotion.md')));
   // 路径优先级：默认、config、环境变量各自只落在解析出的 stateDir。
   const base=sandbox(t);
   const dataRoot=path.join(base.root,'data');
@@ -105,8 +105,8 @@ test('C20 writer creates state.md on start, follows business changes on the 30s 
     fs.mkdirSync(dir,{recursive:true});
     const w=createStateOverviewWriter({stateDir:dir,binding:box.binding,emotionMode:'legacy',clock:box.clock});
     assert.equal(w.tick(),'written');
-    assert.ok(fs.existsSync(path.join(dir,'state.md')));
-    const files=fs.readdirSync(box.root,{recursive:true}).map(String).filter(name=>name.split(/[\\/]/).pop()==='state.md');
+    assert.ok(fs.existsSync(path.join(dir,'emotion.md')));
+    const files=fs.readdirSync(box.root,{recursive:true}).map(String).filter(name=>name.split(/[\\/]/).pop()==='emotion.md');
     assert.equal(files.length,1,mode+' 只应在解析出的 stateDir 生成');
   }
 });
@@ -114,7 +114,7 @@ test('C20 writer creates state.md on start, follows business changes on the 30s 
 test('C21 lock, no-op minutes, stale lock recovery and changed source or binding during publish are discarded',t=>{
   const s=sandbox(t);
   fs.mkdirSync(s.stateDir);
-  const target=path.join(s.stateDir,'state.md'),lock=path.join(s.stateDir,'state.md.lock');
+  const target=path.join(s.stateDir,'emotion.md'),lock=path.join(s.stateDir,'emotion.md.lock');
   const first=s.make(),second=s.make();
   assert.equal(first.tick(),'written');
   assert.equal(second.tick(),'unchanged');
@@ -123,7 +123,7 @@ test('C21 lock, no-op minutes, stale lock recovery and changed source or binding
   const before=fs.readFileSync(target);
   assert.equal(second.tick(),'skipped');
   assert.ok(fs.existsSync(lock));
-  assert.equal(fs.readFileSync(path.join(s.stateDir,'state.md.lock'),'utf8'),String(process.pid));
+  assert.equal(fs.readFileSync(path.join(s.stateDir,'emotion.md.lock'),'utf8'),String(process.pid));
   assert.ok(fs.readFileSync(target).equals(before));
   fs.rmSync(lock);
   // 失效锁按现有 acquire 机制回收，下一次才能写。
@@ -152,7 +152,7 @@ test('C21 lock, no-op minutes, stale lock recovery and changed source or binding
   write(path.join(s.stateDir,'commitments.json'),{version:1,items:[{id:'a',text:'SECRET',kind:'once'}],history:[]});
   const method=t.mock.method(fs,'writeFileSync',(file,value,...rest)=>{
     realWrite(file,value,...rest);
-    if(hook&&typeof file==='string'&&/state\.md\..*\.tmp$/.test(file)){
+    if(hook&&typeof file==='string'&&/emotion\.md\..*\.tmp$/.test(file)){
       hook=false;
       write(path.join(s.stateDir,'commitments.json'),{version:1,items:[
         {id:'a',text:'SECRET',kind:'once',dueAt:0,notifiedAt:0},
@@ -167,7 +167,7 @@ test('C21 lock, no-op minutes, stale lock recovery and changed source or binding
   assert.equal(first.tick(),'written');
   const latest=fs.readFileSync(target);
   assert.match(validOwnMarkdown(latest),/活跃 2 项/);
-  assert.equal(latest.toString('utf8').split('<!-- dfy-state-sha256:').length,2);
+  assert.equal(latest.toString('utf8').split('<!-- dfy-emotion-sha256:').length,2);
   // 写入期间换绑：同样放弃旧绑定结果。
   const beforeRebind=fs.readFileSync(target);
   write(path.join(s.stateDir,'commitments.json'),{version:1,items:[{id:'a',text:'SECRET',kind:'once'},
@@ -175,7 +175,7 @@ test('C21 lock, no-op minutes, stale lock recovery and changed source or binding
   let armed=true;
   const hook2=t.mock.method(fs,'writeFileSync',(file,value,...rest)=>{
     realWrite(file,value,...rest);
-    if(armed&&typeof file==='string'&&/state\.md\..*\.tmp$/.test(file)){
+    if(armed&&typeof file==='string'&&/emotion\.md\..*\.tmp$/.test(file)){
       armed=false;
       s.binding.change('chat-b',s.binding.read().revision);
     }
@@ -189,14 +189,14 @@ test('C21 lock, no-op minutes, stale lock recovery and changed source or binding
 test('C22 user files, edits, unknown markers, links and write failures keep the previous target intact',t=>{
   const s=sandbox(t);
   fs.mkdirSync(s.stateDir);
-  const target=path.join(s.stateDir,'state.md');
+  const target=path.join(s.stateDir,'emotion.md');
   // 用户同名文档。
   fs.writeFileSync(target,'我的手工文档\n');
   const writer=s.make();
   assert.equal(writer.tick(),'skipped');
   assert.equal(fs.readFileSync(target,'utf8'),'我的手工文档\n');
   assert.equal(writer.tick(),'skipped');
-  assert.equal(s.logs.filter(line=>/目标已被修改|目标不是可更新/.test(line)).length,1,'同类告警限频 60 秒');
+  assert.equal(s.logs.filter(line=>/目标已被修改|目标不是可更新/.test(line)).length,0,'路径和内容冲突不写日志');
   // 正常生成后手工改一个字符：校验不过即保留。
   fs.rmSync(target);
   assert.equal(writer.tick(),'written');
@@ -205,12 +205,12 @@ test('C22 user files, edits, unknown markers, links and write failures keep the 
   assert.equal(writer.tick(),'skipped');
   assert.ok(fs.readFileSync(target,'utf8').includes('被改过的状态'));
   // 未知标记 / 大目标 / 目录 / 链接。
-  fs.writeFileSync(target,'<!-- dfy-state-overview:v2 -->\n# 当前状态\n');
+  fs.writeFileSync(target,'<!-- dfy-emotion-overview:v2 -->\n# 当前状态\n');
   assert.equal(writer.tick(),'skipped');
-  assert.ok(fs.readFileSync(target,'utf8').startsWith('<!-- dfy-state-overview:v2 -->'));
-  fs.writeFileSync(target,'<!-- dfy-state-overview:v1 -->\n'+'x'.repeat(300*1024));
+  assert.ok(fs.readFileSync(target,'utf8').startsWith('<!-- dfy-emotion-overview:v2 -->'));
+  fs.writeFileSync(target,'<!-- dfy-emotion-overview:v1 -->\n'+'x'.repeat(300*1024));
   assert.equal(writer.tick(),'skipped');
-  assert.equal(fs.statSync(target).size,Buffer.byteLength('<!-- dfy-state-overview:v1 -->\n')+300*1024);
+  assert.equal(fs.statSync(target).size,Buffer.byteLength('<!-- dfy-emotion-overview:v1 -->\n')+300*1024);
   fs.rmSync(target);fs.mkdirSync(target);
   assert.equal(writer.tick(),'skipped');
   assert.ok(fs.statSync(target).isDirectory());
@@ -230,7 +230,7 @@ test('C22 user files, edits, unknown markers, links and write failures keep the 
   // 首次发布被抢占：保留竞争者。
   const fresh=sandbox(t);
   fs.mkdirSync(fresh.stateDir);
-  const freshTarget=path.join(fresh.stateDir,'state.md');
+  const freshTarget=path.join(fresh.stateDir,'emotion.md');
   let first=true;
   const realLink=fs.linkSync;
   const linkHook=t.mock.method(fs,'linkSync',(from,to)=>{
@@ -246,7 +246,7 @@ test('C22 user files, edits, unknown markers, links and write failures keep the 
   let failWrite=true;
   const realWrite2=fs.writeFileSync;
   const writeHook=t.mock.method(fs,'writeFileSync',(file,value,...rest)=>{
-    if(failWrite&&typeof file==='string'&&/state\.md\..*\.tmp$/.test(file)){failWrite=false;const e=Error('secret-path');e.code='EIO';throw e;}
+    if(failWrite&&typeof file==='string'&&/emotion\.md\..*\.tmp$/.test(file)){failWrite=false;const e=Error('secret-path');e.code='EIO';throw e;}
     return realWrite2(file,value,...rest);
   });
   write(path.join(s.stateDir,'commitments.json'),{version:1,items:[{id:'x',text:'SECRET',kind:'once'}],history:[]});
@@ -259,7 +259,7 @@ test('C22 user files, edits, unknown markers, links and write failures keep the 
   let failRename=true;
   const realRename=fs.renameSync;
   const renameHook=t.mock.method(fs,'renameSync',(from,to)=>{
-    if(failRename&&typeof to==='string'&&to.endsWith('state.md')){failRename=false;const e=Error();e.code='EACCES';throw e;}
+    if(failRename&&typeof to==='string'&&to.endsWith('emotion.md')){failRename=false;const e=Error();e.code='EACCES';throw e;}
     return realRename(from,to);
   });
   write(path.join(s.stateDir,'commitments.json'),{version:1,items:[],history:[]});
@@ -280,8 +280,8 @@ test('C23 read-only, pause, unsubscribe and binding-change refresh have no resid
   const readOnly=createStateOverviewWriter({stateDir:s.stateDir,binding:s.binding,emotionMode:'legacy',clock:s.clock,readOnly:true});
   const stopRO=readOnly.start();
   assert.equal(readOnly.tick(),'skipped');
-  assert.equal(fs.existsSync(path.join(s.stateDir,'state.md')),false);
-  assert.equal(fs.existsSync(path.join(s.stateDir,'state.md.lock')),false);
+  assert.equal(fs.existsSync(path.join(s.stateDir,'emotion.md')),false);
+  assert.equal(fs.existsSync(path.join(s.stateDir,'emotion.md.lock')),false);
   stopRO();
   // 暂停/恢复；单独暂停写作器不触碰自主状态。
   const autonomy=path.join(s.stateDir,'autonomy.json');
@@ -290,9 +290,9 @@ test('C23 read-only, pause, unsubscribe and binding-change refresh have no resid
   const writer=s.make();
   assert.equal(writer.tick(),'written');
   writer.pause(true);
-  fs.rmSync(path.join(s.stateDir,'state.md'));
+  fs.rmSync(path.join(s.stateDir,'emotion.md'));
   assert.equal(writer.tick(),'skipped');
-  assert.equal(fs.existsSync(path.join(s.stateDir,'state.md')),false);
+  assert.equal(fs.existsSync(path.join(s.stateDir,'emotion.md')),false);
   writer.pause(false);
   assert.equal(writer.tick(),'written');
   assert.ok(fs.readFileSync(autonomy).equals(autonomyBytes));
@@ -304,17 +304,17 @@ test('C23 read-only, pause, unsubscribe and binding-change refresh have no resid
     scope:createHash('sha256').update(s.binding.read().grant).digest('hex'),
     pending:[{date:'2031-05-04',attempts:1}]});
   assert.equal(writer.tick(),'written');
-  assert.match(validOwnMarkdown(fs.readFileSync(path.join(s.stateDir,'state.md'))),/待写 1 条/);
+  assert.match(validOwnMarkdown(fs.readFileSync(path.join(s.stateDir,'emotion.md'))),/待写 1 条/);
   s.binding.change('chat-b',s.binding.read().revision);
-  assert.match(validOwnMarkdown(fs.readFileSync(path.join(s.stateDir,'state.md'))),/当前绑定无可用记录/);
+  assert.match(validOwnMarkdown(fs.readFileSync(path.join(s.stateDir,'emotion.md'))),/当前绑定无可用记录/);
   // 卸载：定时器、订阅与旧回调失效。
   stop();
-  fs.rmSync(path.join(s.stateDir,'state.md'));
+  fs.rmSync(path.join(s.stateDir,'emotion.md'));
   s.advance(5);
   t.mock.timers.tick(30000);
   s.binding.change('chat-c',s.binding.read().revision);
   assert.equal(writer.tick(),'skipped');
-  assert.equal(fs.existsSync(path.join(s.stateDir,'state.md')),false);
+  assert.equal(fs.existsSync(path.join(s.stateDir,'emotion.md')),false);
 });
 
 async function postPaths(hub,body){
@@ -359,11 +359,11 @@ test('C24 move pauses the writer, rollback resumes the original path and externa
   hub.saveDataRoot=async()=>{throw Error('fixture-save');};
   res=await postPaths(hub,{dataRoot:target});
   assert.equal(res.statusCode,400);
-  assert.ok(fs.existsSync(path.join(fromState,'state.md')));
+  assert.ok(fs.existsSync(path.join(fromState,'emotion.md')));
   assert.deepEqual(pauses.slice(-2),[true,false]);
   write(path.join(fromState,'commitments.json'),{version:1,items:[{id:'b',text:'SECRET',kind:'once'},{id:'c',text:'SECRET',kind:'once'}],history:[]});
   assert.equal(writer.tick(),'written');
-  assert.match(validOwnMarkdown(fs.readFileSync(path.join(fromState,'state.md'))),/活跃 2 项/);
+  assert.match(validOwnMarkdown(fs.readFileSync(path.join(fromState,'emotion.md'))),/活跃 2 项/);
   // 成功搬迁：旧实例暂停不再写旧根，新实例读新路径；旧目录不复活。
   const next=path.join(root,'target-ok');
   hub.saveDataRoot=async value=>{saved=value;};
@@ -378,9 +378,9 @@ test('C24 move pauses the writer, rollback resumes the original path and externa
   assert.equal(movedWriter.tick(),'unchanged');
   write(path.join(next,'state','commitments.json'),{version:1,items:[],history:[]});
   assert.equal(movedWriter.tick(),'written');
-  assert.match(validOwnMarkdown(fs.readFileSync(path.join(next,'state','state.md'))),/活跃 0 项/);
+  assert.match(validOwnMarkdown(fs.readFileSync(path.join(next,'state','emotion.md'))),/活跃 0 项/);
   assert.equal(fs.existsSync(from),false);
-  // 外置 stateDir：数据根搬迁不复制 state.md，新实例仍写外置目录。
+  // 外置 stateDir：数据根搬迁不复制 emotion.md，新实例仍写外置目录。
   const ext=path.join(root,'external-state');
   fs.mkdirSync(ext);
   const external=createStateOverviewWriter({stateDir:ext,binding,emotionMode:'legacy'});
@@ -391,13 +391,13 @@ test('C24 move pauses the writer, rollback resumes the original path and externa
   const hub2={describe:()=>({dataRoot:from2}),pauseStateOverview:v=>external.pause(v),personal:{pause(){}},saveDataRoot:async()=>{}};
   res=await postPaths(hub2,{dataRoot:next2});
   assert.equal(res.statusCode,200);
-  assert.equal(fs.existsSync(path.join(next2,'state','state.md')),false);
+  assert.equal(fs.existsSync(path.join(next2,'state','emotion.md')),false);
   assert.equal(external.tick(),'skipped'); // 成功后旧实例保持暂停
   const reloaded=createStateOverviewWriter({stateDir:resolvePaths({dataRoot:next2,stateDir:ext}).stateDir,binding,emotionMode:'legacy'});
   write(path.join(ext,'commitments.json'),{version:1,items:[{id:'q',text:'SECRET',kind:'once'}],history:[]});
   assert.equal(reloaded.tick(),'written');
-  assert.match(validOwnMarkdown(fs.readFileSync(path.join(ext,'state.md'))),/活跃 1 项/);
-  // state.md 只是派生文件：源 JSON 在搬迁后仍然可读，插件没有把它回灌。
+  assert.match(validOwnMarkdown(fs.readFileSync(path.join(ext,'emotion.md'))),/活跃 1 项/);
+  // emotion.md 只是派生文件：源 JSON 在搬迁后仍然可读，插件没有把它回灌。
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ext,'commitments.json'),'utf8')).items.length,1);
 });
 
@@ -417,7 +417,7 @@ test('C23 plugin apply starts the writer only when writable and stops it on disp
       logger:{info(){},warn(){}},
     };
     plugin.apply(ctx,{dataRoot:root,bindingFile,enabled:true,readOnlyTools,runtimeLog:{enabled:false}});
-    return {root,state:path.join(root,'state','state.md'),disposers};
+    return {root,state:path.join(root,'state','emotion.md'),disposers};
   }
   const writable=run(false);
   assert.ok(fs.existsSync(writable.state));

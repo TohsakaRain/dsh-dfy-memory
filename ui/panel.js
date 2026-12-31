@@ -14,6 +14,7 @@ import { Activity } from './pages/autonomy/index.js';
 import { useTuning } from './pages/tuning.js';
 import { useDirectory } from './pages/directory.js';
 import { useInjection } from './pages/injection.js';
+import { useChatArchive } from './pages/chat-archive.js';
 
 const TABS = [
   ['status', '大肥鱼状态'],
@@ -71,9 +72,10 @@ function Settings({jget,jpost,initial}) {
   const {renderInject, invalidateInjection} = useInjection(shared);
 
   const {renderRoles,onBindingSnapshot}=useRoles({...shared,initial,busy:allBusy,setBusy:setRolesBusy});
+  const {renderChatArchive,onBindingSnapshot:onChatBindingSnapshot}=useChatArchive({initial,jget,jpost});
   const pages = {
     roles:renderRoles,
-    status: () => h(Status, {state}),
+    status: () => h(Status, {state, chatArchive: renderChatArchive()}),
     autonomy: () => h(Activity, {jget, jpost}),
     logs: () => h(RuntimeLogs, {jget}),
     dir: renderDir,
@@ -83,7 +85,8 @@ function Settings({jget,jpost,initial}) {
   };
   return h(React.Fragment,null,
     h(Header,{connection:overview.connection,refresh:load,settings:()=>setTab('tuning'),busy:allBusy}),
-    h(Binding, {initial, jget, jpost, busy:allBusy, setBusy, setErr, flash, invalidateInjection, onBindingSnapshot}),
+    h(Binding, {initial, jget, jpost, busy:allBusy, setBusy, setErr, flash, invalidateInjection,
+      onBindingSnapshot:(next)=>{onBindingSnapshot(next);onChatBindingSnapshot(next);}}),
     h('nav',{className:'dfy-tabs','aria-label':'记忆插件'},
       TABS.map(([k,label],i)=>h('button',{
         key:k,type:'button','aria-pressed':tab===k,onClick:()=>setTab(k),

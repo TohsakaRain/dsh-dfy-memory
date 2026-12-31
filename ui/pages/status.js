@@ -3,7 +3,7 @@ import { S, sectionGap } from '../styles/theme.js';
 import { icon } from '../components/icon.js';
 import { Stat } from '../components/stat.js';
 
-export function Status({state}) {
+export function Status({state, chatArchive=null}) {
   const mem = state?.memory || {};
   const mood = state?.mood;
   const diary = state?.diary || {};
@@ -59,5 +59,6 @@ export function Status({state}) {
         symbol:'Inbox', label: '信箱',
         value: mail?.total,
         hint: mail ? `未读 ${mail.unread}` : '',
-      })));
+      })),
+    chatArchive);
 }

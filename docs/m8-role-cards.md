@@ -4,6 +4,14 @@
 
 目标是让圆子在没有 QQ Bridge 的 DSH 里也能使用自己的完整角色卡。两端各管自己的卡，各有角色卡注入开关。功能完成后，关闭 Bridge 角色卡注入、开启插件角色卡注入，再在这一模式下评估、修复和复测。Bridge 继续负责 QQ 通信、唤醒和平台行为规则。
 
+## M10 分模块、迁移与内置说明
+
+`lib/plugin-roles.js` 兼容 schema 1/2；普通读取、编辑、暂停、切卡、注入开关和自主修改保持原容器版本，旧库仍按 schema 1 写回，不隐式升级。只有首次确认迁移或创建模块化卡时升级为 schema 2，并在替换 `.bak` 与主文件前把完整旧库保存到 `state/plugin-role-snapshots/`。每张模块化卡的每个内容历史项可带 `modules:{safety,external}` 两个非 null 文本域（最多 8192 UTF-16 单元、合法 Unicode、禁控制字符和系统分隔/模式标记）；普通章节及标题按现有字节口径与两个保护域合计 UTF-8 ≤64 KiB，读取、创建、编辑、迁移预览/提交、恢复和发布统一校验。所有者面板保留各历史版本的 `modules`；角色工具只返回当前生效的 `modules` 和必要的历史元数据，不返回历史保护域正文。`previewModules`/`migrateModules` 只把所有者明确选择的完整普通章节按原序移入保护域，提交需 `apiVersion:2`、`proof` 与确认；旧 revision 和 `moduleSource` 保留。整卡恢复不能把已迁入保护域的旧章节重新变成普通可编辑副本。
+
+面板新增 `setModule`、`restoreModule`、`previewModules`、`migrateModules`、`previewDelivery`；只读模式只放行 `read`、`diff`、`previewDelivery`。保护域和普通章节的写入都经同一绑定/修订/备份/最终替换守卫；低权限角色工具不能写模块或添加章节，旧面板不能修改已模块化卡。面板分为「人格与设定 / 安全底线 / 外部工具 / 版本历史」，提供折叠、上下移、逐节授权、分区草稿、历史单域恢复与只读注入预览；结构说明详见 [M10 人格卡](features/m10/ROLES.md)。
+
+`renderCard` 依次输出本卡安全底线、普通章节、外部工具指引（空域省略）；`roleTurn` 的版本键加入内置说明摘要。说明由 `lib/memory-guide.js` 按当前绑定实际挂载工具和 A/B/C 模式生成，最多 600 个完整字符，放在卡片末尾独立块，不写回卡库；Bridge 接管、无权或未挂载时不会虚构能力。Bridge 侧本轮不改卡库、不自动同步，也不因此获得系统权限。
+
 ## P2 · 插件独立管理正式卡
 
 ### 资料放在哪里

@@ -11,12 +11,17 @@ export function chatOrigin(body,signal){
 const asJson = async (res) => {
   if (res.ok) return res.json();
   let detail = '';
+  let code;
   try {
     const body = await res.json();
     detail = body?.error ? `：${body.error}` : '';
+    code = typeof body?.code === 'string' ? body.code : undefined;
   } catch { /* 没有 JSON 就算了 */ }
   const why = res.status === 404 ? '（端点没挂上）' : '';
-  throw new Error(`HTTP ${res.status}${why}${detail}`);
+  const error = new Error(`HTTP ${res.status}${why}${detail}`);
+  error.status = res.status;
+  if (code) error.code = code;
+  throw error;
 };
 export function settingsApi() {
   const headers = {accept:'application/json','x-dfy-panel':'settings'};

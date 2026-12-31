@@ -96,3 +96,21 @@ test('only controlled metadata survives, including denied and throwing tools',as
   assert.ok(!text.includes(secret));
   assert.deepEqual(text.trim().split('\n').map(line=>JSON.parse(line).result),['ok','denied','error']);
 });
+
+test('M10 C06 chat-journal failures keep only whitelisted stage codes',t=>{
+  const dir=temp(t),trace=createRuntimeLog(dir,'memory');
+  const secret='private-chat-body';
+  trace('chat-journal',{result:'error',reason:'retry',error:secret,text:secret,sessionId:secret,grant:secret});
+  trace('chat-journal',{result:'error',reason:'resume-on-load'});
+  trace('chat-journal',{result:'error',reason:'close'});
+  trace('chat-journal',{result:'error',reason:'detach'});
+  trace('chat-journal',{result:'error',reason:secret});
+  const raw=fs.readFileSync(path.join(dir,'memory.jsonl'),'utf8');
+  const rows=raw.trim().split('\n').map(line=>JSON.parse(line));
+  assert.equal(rows.length,5);
+  assert.ok(rows.every(row=>row.event==='chat-journal'&&row.result==='error'));
+  assert.deepEqual(rows.map(row=>row.reason),['retry','resume-on-load','close','detach',undefined]);
+  assert.ok(!('reason' in rows[4]),'未知阶段名不落盘');
+  assert.ok(rows.every(row=>!('error' in row)&&!('text' in row)&&!('sessionId' in row)&&!('grant' in row)));
+  assert.doesNotMatch(raw,new RegExp(secret));
+});

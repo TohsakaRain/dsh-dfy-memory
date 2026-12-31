@@ -16,8 +16,11 @@ export function mockPanel(){
       {id:'long-note',title:'在末班车驶离之后重新整理车站路牌和候车室里的失物招领记录',createdAt:1699000000000},
       ...Array.from({length:18},(_,i)=>({id:`note-${i}`,title:`候车室随笔 ${i+1}`,createdAt:1698000000000-i*86400000}))]};
   const rows=Array.from({length:21},(_,i)=>({ts:1700000000000-i,event:'tool',result:i?'ok':'error',component:'memory',traceId:'preview-'+i}));
+  const chatSettings={version:'preview-chat',readOnly:true,mode:'A',graceDays:2,eligibleFrom:null,
+    health:{capture:'off',maintenance:'bridge',lastDay:null,pending:null,queue:null,queueAt:null,issue:null}};
   const data={
     binding,paths,tuning,'self-inject':injection,'autonomy/status':activity,
+    'chat-settings':chatSettings,
     state:{memory:{total:47,core:14,important:33},mood:{tone:'轻松',effective:7,hours:2},promises:{total:2},diary:{todaySections:3,lastDate:'2026-12-26'},works:{total:12,drafts:3,versions:6,projects:2},mail:{total:8,unread:2},
       snapshot:{multi:true,energy:.6,maxBody:1200,feelings:[{type:'curiosity',name:'好奇',weight:.4,cause:'虚构的车站'}]}},
     logs:{memory:'ok',bridge:'empty',rows},
@@ -49,6 +52,12 @@ export function mockPanel(){
         binding.bound=!!binding.id;
         binding.revision++;
       }else if(key==='paths')paths.dataRoot=body.dataRoot;
+      else if(key==='chat-settings'){
+        if(body.version!==chatSettings.version)return response({error:'设置已变更',code:'stale'},409);
+        Object.assign(chatSettings,{version:'preview-chat-'+Date.now(),mode:body.mode,graceDays:body.graceDays,
+          eligibleFrom:body.mode==='A'?null:'2026-12-31'});
+        return Response.json({ok:true,...chatSettings},{status:200});
+      }
       else if(key==='open')return response({});
       else if(key==='tuning'){
         Object.assign(tuning.values,body.patch);

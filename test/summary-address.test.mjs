@@ -190,3 +190,97 @@ test('C14 reread progress, force, old mounts, read-only and 6000-character clipp
   assert.ok(fs.readFileSync(archiveFile).equals(Buffer.from(text+'变')),'成功提交不修改原文');
   assert.ok(rawBefore.length===Buffer.byteLength(text));
 });
+
+test('M10 C01 raw pages keep surrogate pairs and reject a split starting point without advancing',async t=>{
+  const {dataRoot,tools}=mount(t);
+  const day='2031-06-01';
+  const archiveFile=dayFilePath(archiveLogDir(dataRoot),day);
+  fs.mkdirSync(path.dirname(archiveFile),{recursive:true});
+  const text='a'.repeat(499)+'🐋'+'末句';
+  fs.writeFileSync(archiveFile,text);
+  const first=await message(tools.dfy_context_raw,{day,offset:0,limit:500});
+  assert.ok(first.includes('a'.repeat(499)));
+  assert.doesNotMatch(first,/[\uD800-\uDFFF]/,'首页不能留孤立代理');
+  assert.match(first,/offset=499 继续读/);
+  const wrong=await message(tools.dfy_context_raw,{day,offset:500,limit:500});
+  assert.match(wrong,/offset=499/);
+  const second=await message(tools.dfy_context_raw,{day,offset:499,limit:500});
+  assert.match(second,/🐋/);
+  assert.match(second,/末句/);
+  const joined=first.split('\n\n')[1].split('\n…还有')[0]+second.split('\n\n')[1];
+  assert.equal(joined,text);
+  const done=await message(tools.dfy_context_summarize,{day,text:'核对'});
+  assert.match(done,/^压好了 ✓ /);
+  assert.match(done,new RegExp(day));
+});
+
+test('M10 C02 clipping backs off a surrogate pair, version and gaps still reject saved summaries',async t=>{
+  const {dataRoot,facade,tools}=mount(t);
+  const day='2031-06-02';
+  const archiveFile=dayFilePath(archiveLogDir(dataRoot),day);
+  fs.mkdirSync(path.dirname(archiveFile),{recursive:true});
+  const text='a'.repeat(5999)+'🐋';
+  fs.writeFileSync(archiveFile,text);
+  await tools.dfy_context_raw.execute({day,offset:0,limit:20000});
+  const saved=await message(tools.dfy_context_summarize,{day,text});
+  assert.match(saved,/摘要 5999 字/);
+  assert.match(saved,/超过 6000 字符/);
+  assert.equal(facade.window.get(day).text.trim(),'a'.repeat(5999));
+  assert.doesNotMatch(facade.window.get(day).text,/[\uD800-\uDFFF]/);
+  fs.writeFileSync(archiveFile,text+'改');
+  assert.match(await message(tools.dfy_context_summarize,{day,text:'改版',force:true}),/先读原声再压/);
+  // 跳页尝试不能把阅读进度补上去。
+  const fresh={};
+  registerTools({tools:{register:spec=>{fresh[spec.name]=spec;}}},facade);
+  assert.match(await message(fresh.dfy_context_raw,{day,offset:500,limit:500}),/还没连续读到/);
+  assert.match(await message(fresh.dfy_context_summarize,{day,text:'跳页',force:true}),/先读原声再压/);
+});
+
+test('M10 C03 get prefers the full window while weekly and monthly drafts only use summaries',async t=>{
+  const {facade,tools}=mount(t);
+  const day='2031-06-03';
+  writeWindowFile(facade.window.dir,day,'full','FULL-MARKER 原始全量内容。',{by:'auto'});
+  writeWindowFile(facade.window.dir,day,'summary','SUMMARY-MARKER 摘要素材内容。',{by:'agent'});
+  const ctxFile=facade.window.dir;
+  const before=fs.readdirSync(ctxFile,{recursive:true}).sort();
+  const got=await message(tools.dfy_context_get,{day});
+  assert.match(got,/FULL-MARKER/);
+  assert.doesNotMatch(got,/SUMMARY-MARKER/);
+  const week=await message(tools.dfy_context_digest,{scope:'week',anchor:day});
+  assert.match(week,/SUMMARY-MARKER/);
+  assert.doesNotMatch(week,/FULL-MARKER/);
+  const month=await message(tools.dfy_context_digest,{scope:'month',anchor:day});
+  assert.match(month,/SUMMARY-MARKER/);
+  assert.doesNotMatch(month,/FULL-MARKER/);
+  assert.deepEqual(fs.readdirSync(ctxFile,{recursive:true}).sort(),before,'草稿不应写任何文件');
+});
+
+test('M10 C04 weekly/monthly drafts list whole lines and report exact omitted counts',async t=>{
+  const {facade,tools}=mount(t);
+  const weekDays=['2031-06-02','2031-06-03','2031-06-04','2031-06-05','2031-06-06','2031-06-07','2031-06-08'];
+  for(const [i,day] of weekDays.entries())
+    writeWindowFile(facade.window.dir,day,'summary',`第${i+1}天标记，${'长'.repeat(48)}`,{by:'agent'});
+  const week=await message(tools.dfy_context_digest,{scope:'week',anchor:'2031-06-04'});
+  const shown=[...week.matchAll(/^- (\d{2}-\d{2})｜(.*)$/gm)];
+  assert.ok(shown.length>0&&shown.length<weekDays.length,'周草稿应只放得下部分完整行');
+  for(const m of shown) assert.match(m[2],/^第\d天标记/,'每条都是完整行');
+  assert.match(week,new RegExp('还有 '+(weekDays.length-shown.length)+' 天没列'));
+  const monthDays=Array.from({length:31},(_,i)=>`2031-07-${String(i+1).padStart(2,'0')}`);
+  for(const [i,day] of monthDays.entries())
+    writeWindowFile(facade.window.dir,day,'summary',`月${i+1}标记，${'长'.repeat(48)}`,{by:'agent'});
+  const month=await message(tools.dfy_context_digest,{scope:'month',anchor:'2031-07-15'});
+  const mShown=[...month.matchAll(/^- (\d{2}-\d{2})｜(.*)$/gm)];
+  assert.ok(mShown.length>0&&mShown.length<monthDays.length);
+  for(const m of mShown) assert.match(m[2],/^月\d+标记/);
+  assert.match(month,new RegExp('还有 '+(monthDays.length-mShown.length)+' 天没列'));
+  assert.doesNotMatch(month,/还有 -\d+/);
+  const empty=await message(tools.dfy_context_digest,{scope:'month',anchor:'2031-08-15'});
+  assert.equal(empty,'这段时间（2031-08-01 ~ 2031-08-31）还没有每日摘要，先写那几天再来。');
+  const handwritten='== 手写月稿 ==\n保留原文';
+  const monthFile=path.join(facade.window.dir,'month-2031-07.s.md');
+  fs.writeFileSync(monthFile,handwritten);
+  const reread=await message(tools.dfy_context_digest,{scope:'month',anchor:'2031-07-15'});
+  assert.match(reread,/已经写过/);
+  assert.match(reread,/手写月稿/);
+  assert.equal(fs.readFileSync(monthFile,'utf8'),handwritten);
+});

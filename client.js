@@ -78,13 +78,18 @@ var settings = (() => {
   var asJson = async (res) => {
     if (res.ok) return res.json();
     let detail = "";
+    let code;
     try {
       const body = await res.json();
       detail = body?.error ? `：${body.error}` : "";
+      code = typeof body?.code === "string" ? body.code : void 0;
     } catch {
     }
     const why = res.status === 404 ? "（端点没挂上）" : "";
-    throw new Error(`HTTP ${res.status}${why}${detail}`);
+    const error = new Error(`HTTP ${res.status}${why}${detail}`);
+    error.status = res.status;
+    if (code) error.code = code;
+    throw error;
   };
   function settingsApi() {
     const headers = { accept: "application/json", "x-dfy-panel": "settings" };
@@ -485,9 +490,140 @@ var settings = (() => {
     );
   }
 
-  // ui/pages/roles.js
+  // ui/pages/role-modules.js
   var row = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 };
-  var multiline = { ...S.input, width: "100%", height: 110, resize: "vertical", padding: 8 };
+  var multiline = { ...S.input, width: "100%", height: 120, resize: "vertical", padding: 8 };
+  var wrapMeta = { ...S.meta, overflowWrap: "anywhere" };
+  var wrapText = { overflowWrap: "anywhere" };
+  var ROLE_TABS = [
+    ["sections", "人格与设定"],
+    ["safety", "安全底线"],
+    ["external", "外部工具"],
+    ["history", "版本历史"]
+  ];
+  var DOMAINS = {
+    safety: { title: "安全底线", note: "本卡独有的最高优先级文字边界。文字不能替代宿主和插件的权限隔离；切卡不会自动改工具授权。" },
+    external: { title: "外部工具指引", note: "只说明去哪里查、何时用，不代表本机一定装有所述工具。绘画或发送类工具可能造成外发，先核实再决定。" }
+  };
+  function RoleTabs({ tab, onTab, busy }) {
+    return h("div", { className: "dfy-tabs", "aria-label": "角色卡区域", role: "tablist" }, ...ROLE_TABS.map(([key, label]) => h("button", {
+      key,
+      type: "button",
+      role: "tab",
+      "aria-selected": tab === key,
+      "aria-pressed": tab === key,
+      disabled: busy,
+      style: tab === key ? { ...S.tab, ...S.tabOn } : S.tab,
+      onClick: () => onTab(key)
+    }, label)));
+  }
+  function ModuleEditor({ domain, value, dirty, confirmed, onChange, onConfirm, onSave, busy, readOnly }) {
+    const meta = DOMAINS[domain];
+    return h(
+      "section",
+      { style: { marginTop: 12 } },
+      h("h4", { style: wrapText }, meta.title),
+      h("p", { style: wrapMeta }, meta.note),
+      h("textarea", {
+        style: multiline,
+        "aria-label": meta.title + "正文",
+        placeholder: "可用空正文明确表示未配置",
+        value,
+        readOnly: readOnly || busy,
+        onChange: (e) => onChange(e.target.value)
+      }),
+      !readOnly && h(
+        "div",
+        { style: { ...row, marginTop: 8 } },
+        h(
+          "label",
+          { style: { fontSize: 12, lineHeight: 1.6, display: "flex", gap: 6, alignItems: "flex-start" } },
+          h("input", {
+            type: "checkbox",
+            checked: confirmed === true,
+            disabled: busy || !dirty,
+            onChange: (e) => onConfirm(e.target.checked)
+          }),
+          h("span", null, "我确认保存本卡的「" + meta.title + "」域，并已核对清空或改写后的差异")
+        ),
+        h(
+          "button",
+          { type: "button", style: S.btnPrimary, disabled: busy || !dirty || confirmed !== true, onClick: onSave },
+          "保存" + meta.title
+        )
+      ),
+      readOnly && h("p", { style: wrapMeta }, "当前不可修改该域。")
+    );
+  }
+  function MigrationPanel({ card, readOnly, busy, mapping, setMapping, preview, onPreview, onCommit, onCancel }) {
+    if (!card || card.modular || readOnly) return null;
+    const set = (id) => (e) => setMapping({ ...mapping, [id]: e.target.value });
+    return h(
+      "section",
+      { style: { ...S.box, marginTop: 12 }, "aria-label": "迁移普通章节" },
+      h("h4", null, "把旧卡章节显式迁入保护域"),
+      h("p", { style: wrapMeta }, "只迁移完整普通章节；保留、迁入安全底线或外部工具由你逐项选择。确认后普通区会移除被选章节，旧版本仍保留在历史中。"),
+      card.sections.map((section) => h(
+        "label",
+        { key: section.id, style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 6 } },
+        h("span", { style: { minWidth: 120, overflowWrap: "anywhere" } }, section.title),
+        h(
+          "select",
+          {
+            style: { ...S.input, maxWidth: "100%" },
+            "aria-label": "迁移目标 " + section.title,
+            value: mapping[section.id] ?? "keep",
+            disabled: busy,
+            onChange: set(section.id)
+          },
+          h("option", { value: "keep" }, "保留普通区"),
+          h("option", { value: "safety" }, "移入安全底线"),
+          h("option", { value: "external" }, "移入外部工具")
+        )
+      )),
+      h(
+        "div",
+        { style: row },
+        h("button", { type: "button", style: S.btn, disabled: busy, onClick: onPreview }, "预览迁移差异"),
+        preview && h("button", { type: "button", style: S.btnPrimary, disabled: busy, onClick: onCommit }, "确认迁移"),
+        preview && h("button", { type: "button", style: S.btn, disabled: busy, onClick: onCancel }, "取消迁移")
+      ),
+      preview && h(
+        "div",
+        { style: { marginTop: 8 } },
+        h("p", { style: wrapMeta }, "迁移后普通章节 " + preview.sections.length + " 节；安全底线 " + (preview.modules.safety?.length ?? 0) + " 字；外部工具 " + (preview.modules.external?.length ?? 0) + " 字。"),
+        preview.modules.safety && h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, "安全底线差异：" + preview.modules.safety),
+        preview.modules.external && h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, "外部工具差异：" + preview.modules.external)
+      )
+    );
+  }
+  function InjectionPreview({ data, preview, onPreview, busy, canPreview = true }) {
+    if (!data?.card) return null;
+    const provider = preview?.provider ?? data.policy?.provider;
+    const providerLabel = { plugin: "插件卡", bridge: "Bridge 优先", none: "两端均未投递", blocked: "配置或权限阻塞" }[provider] ?? "未知";
+    return h(
+      "section",
+      { style: { ...S.box, marginTop: 12 }, "aria-label": "注入预览" },
+      h("h4", null, "注入预览（只读）"),
+      h("p", { style: wrapMeta }, "最近确认：" + (!data.confirmed ? "本会话暂无插件卡投递确认" : data.card && data.confirmed.cardId === data.card.id && data.confirmed.revision === data.card.revision ? "当前卡修订 " + data.card.revision + " 已确认" : "历史卡 v" + data.confirmed.revision + " 已确认")),
+      h("p", { style: wrapMeta }, "当前提供方：" + providerLabel + "；预览不会发送、不会改开关或确认状态。"),
+      h("button", { type: "button", style: S.btn, disabled: busy || !canPreview, onClick: onPreview }, "生成当前注入预览"),
+      !canPreview && h("p", { style: wrapMeta }, "旧后端不支持预览，请升级插件。"),
+      preview && h(
+        "div",
+        { style: { marginTop: 8 } },
+        preview.reason && h("p", { style: S.warn }, preview.reason),
+        h("p", { style: wrapMeta }, "候选卡文本（本卡）"),
+        h("pre", { style: { ...S.code, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 260, overflow: "auto" } }, preview.body || ""),
+        h("p", { style: wrapMeta }, "内置记忆说明（插件生成，不写回卡库）"),
+        h("pre", { style: { ...S.code, whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, preview.guide || "（当前无可用记忆工具说明）")
+      )
+    );
+  }
+
+  // ui/pages/roles.js
+  var row2 = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 };
+  var multiline2 = { ...S.input, width: "100%", height: 110, resize: "vertical", padding: 8 };
   var blank = () => ({ title: "", text: "", editable: false });
   function provenance(p) {
     const label = (r) => r.title + " v" + r.version;
@@ -503,7 +639,7 @@ var settings = (() => {
     if (data.readOnly === true) return "当前不可自主修改：只读模式";
     if (data.paused === true) return "当前不可自主修改：自主修改已暂停";
     if (section?.editable !== true) return "当前不可自主修改：章节未授权";
-    return "当前允许圆子自主修改";
+    return "当前允许大肥鱼自主修改";
   }
   function describeRoleDelivery(data) {
     const confirmed = data?.confirmed;
@@ -515,18 +651,34 @@ var settings = (() => {
     const name = Array.isArray(data.choices) ? data.choices.find((c) => c.id === confirmed.cardId)?.name : void 0;
     return "本会话最近确认：历史卡" + (name ? "「" + name + "」" : "") + " v" + confirmed.revision + (card ? "；当前插件卡修订 " + card.revision + " 尚未确认" : "；当前没有插件正式卡");
   }
-  var wrapMeta = { ...S.meta, overflowWrap: "anywhere" };
-  var wrapText = { overflowWrap: "anywhere" };
+  var wrapMeta2 = { ...S.meta, overflowWrap: "anywhere" };
+  var wrapText2 = { overflowWrap: "anywhere" };
+  function emptyGroup(sections, i) {
+    const s = sections[i], next = sections[i + 1];
+    return s?.level === 2 && !String(s.text ?? "").trim() && next?.level === 3;
+  }
+  function normalizedSections(sections) {
+    return sections.map((s, i) => emptyGroup(sections, i) ? { ...s, editable: false } : s);
+  }
   function useRoles({ tab, jpost, setErr, setMsg, flash, busy, setBusy, initial }) {
     const [data, setData] = React.useState(null);
     const [draft, setDraft] = React.useState(null);
     const [diff, setDiff] = React.useState(null);
+    const [moduleTab, setModuleTab] = React.useState("sections");
+    const [moduleDraft, setModuleDraft] = React.useState({ safety: "", external: "" });
+    const [moduleDirty, setModuleDirty] = React.useState({ safety: false, external: false });
+    const [moduleConfirm, setModuleConfirm] = React.useState({ safety: false, external: false });
+    const [deliveryPreview, setDeliveryPreview] = React.useState(null);
+    const [modulePreview, setModulePreview] = React.useState(null);
+    const [migration, setMigration] = React.useState({});
+    const [collapsed, setCollapsed] = React.useState({});
     const [epoch, setEpoch] = React.useState(0);
     const [bound, setBound] = React.useState(() => validBinding(initial));
     const generation = React.useRef(0);
     const inFlight = React.useRef(0);
     const sequence = React.useRef(0);
     const seen = React.useRef(bindingKey(initial));
+    const moduleDirtyRef = React.useRef({ safety: false, external: false });
     React.useEffect(() => () => {
       generation.current++;
       inFlight.current = 0;
@@ -541,6 +693,15 @@ var settings = (() => {
       setData(null);
       setDraft(null);
       setDiff(null);
+      setModuleTab("sections");
+      setModuleDraft({ safety: "", external: "" });
+      moduleDirtyRef.current = { safety: false, external: false };
+      setModuleDirty({ safety: false, external: false });
+      setModuleConfirm({ safety: false, external: false });
+      setDeliveryPreview(null);
+      setModulePreview(null);
+      setMigration({});
+      setCollapsed({});
       setErr("");
       setMsg("");
       setEpoch((v) => v + 1);
@@ -554,16 +715,35 @@ var settings = (() => {
       setBusy(true);
       setErr("");
       try {
-        const result = await jpost("/roles", { action, version: data?.version, ...fields });
+        const result = await jpost("/roles", { action, version: data?.version, apiVersion: 2, ...fields });
         if (gen !== generation.current || mark !== inFlight.current) return;
         if (action === "diff") {
           setDiff({ ...result, revision: fields.revision });
           return;
         }
+        if (action === "previewDelivery") {
+          setDeliveryPreview(result);
+          return;
+        }
+        if (action === "previewModules") {
+          setModulePreview({ ...result, mapping: fields.mapping, cardId: fields.cardId });
+          return;
+        }
         setDiff(null);
         setData(result);
-        setDraft(result.draft ?? null);
+        setDeliveryPreview(null);
+        setModulePreview(null);
+        if (["read", "preview", "create", "migrateModules", "restoreCard"].includes(action)) setDraft(result.draft ?? null);
+        else if (["edit", "publish", "restore", "write", "select"].includes(action)) setDraft(null);
+        syncModules(result.card, action, fields);
+        if (action === "select") {
+          setMigration({});
+          setModuleTab("sections");
+          setCollapsed({});
+        }
+        if (action === "migrateModules") setMigration({});
         if (action === "injection") flash("角色卡注入设置已保存，下个符合条件的回合生效");
+        else if (action === "setModule" || action === "restoreModule") flash("已保存本卡的保护域，未改变角色卡注入设置");
         else if (!["read", "preview"].includes(action)) flash("已更新插件卡，未改变角色卡注入设置");
       } catch (e) {
         if (gen === generation.current && mark === inFlight.current) setErr(e.message);
@@ -574,6 +754,72 @@ var settings = (() => {
         }
       }
     }
+    function syncModules(card, action, fields = {}) {
+      const modules = card?.modules ?? {};
+      if (!card || ["create", "select", "restoreCard", "migrateModules"].includes(action)) {
+        const next = { safety: modules.safety ?? "", external: modules.external ?? "" };
+        moduleDirtyRef.current = { safety: false, external: false };
+        setModuleDraft(next);
+        setModuleDirty({ safety: false, external: false });
+        setModuleConfirm({ safety: false, external: false });
+        return;
+      }
+      if (action === "setModule" || action === "restoreModule") {
+        const saved = fields.key;
+        const nextDirty = { ...moduleDirtyRef.current, [saved]: false };
+        moduleDirtyRef.current = nextDirty;
+        setModuleDirty({ ...nextDirty });
+        setModuleDraft((prev) => {
+          const next = { ...prev, [saved]: modules[saved] ?? "" };
+          for (const key of ["safety", "external"])
+            if (key !== saved && !nextDirty[key]) next[key] = modules[key] ?? "";
+          return next;
+        });
+        setModuleConfirm((prev) => ({ ...prev, [saved]: false }));
+        return;
+      }
+      setModuleDraft((prev) => {
+        const next = { ...prev };
+        for (const key of ["safety", "external"])
+          if (!moduleDirtyRef.current[key]) next[key] = modules[key] ?? "";
+        return next;
+      });
+    }
+    function setModuleValue(key, value) {
+      moduleDirtyRef.current = { ...moduleDirtyRef.current, [key]: true };
+      setModuleDirty({ ...moduleDirtyRef.current });
+      setModuleConfirm((prev) => ({ ...prev, [key]: false }));
+      setModuleDraft((prev) => ({ ...prev, [key]: value }));
+    }
+    function setModuleConfirmValue(key, value) {
+      setModuleConfirm((prev) => ({ ...prev, [key]: value === true }));
+    }
+    function saveModule(key) {
+      if (!data?.card || data.card.modular !== true || !moduleDirty[key] || moduleConfirm[key] !== true) return;
+      void request("setModule", { cardId: data.card.id, key, text: moduleDraft[key], confirmed: true });
+    }
+    function updateMigration(next) {
+      setMigration(next);
+      setModulePreview(null);
+    }
+    function previewMigration() {
+      const mapping = Object.entries(migration).filter(([, key]) => key !== "keep").map(([section, key]) => ({ section, key }));
+      if (!mapping.length) {
+        setErr("请至少选择一个要迁移的完整普通章节");
+        return;
+      }
+      void request("previewModules", { cardId: data.card.id, mapping });
+    }
+    function commitMigration() {
+      if (!modulePreview) return;
+      if (!window.confirm("将把所选章节移入保护域，并从普通区删除。旧版本保留在历史中。确认继续？")) return;
+      void request("migrateModules", {
+        cardId: data.card.id,
+        mapping: modulePreview.mapping,
+        proof: modulePreview.proof,
+        confirmed: true
+      });
+    }
     React.useEffect(() => {
       if (tab === "roles" && bound && !data && !inFlight.current) request("read");
     }, [tab, epoch]);
@@ -581,135 +827,300 @@ var settings = (() => {
     function modify(index, patch) {
       setDraft({ ...draft, sections: draft.sections.map((s, i) => i === index ? { ...s, ...patch } : s) });
     }
+    function removeSection(i) {
+      const sections = draft.sections;
+      const removed = sections[i];
+      if (removed?.level === 3) {
+        let p = i - 1;
+        while (p >= 0 && sections[p].level === 3) p--;
+        if (p >= 0 && sections[p].level === 2 && !String(sections[p].text ?? "").trim()) {
+          let count = 0;
+          for (let j = p + 1; j < sections.length && sections[j].level === 3; j++) count++;
+          if (count === 1) {
+            const ok = window.confirm("删除这个子节会让分组「" + sections[p].title + "」变成空分组。\n确定：同时删除空分组；取消：保留分组，请补正文或继续保留子节。");
+            if (!ok) return;
+            setDraft({ ...draft, sections: sections.filter((_, j) => j !== i && j !== p) });
+            return;
+          }
+        }
+      }
+      setDraft({ ...draft, sections: sections.filter((_, j) => j !== i) });
+    }
+    function moveSection(index, direction) {
+      const list = draft.sections;
+      const blockEnd = (i) => {
+        let end2 = i;
+        if ((list[i].level ?? 2) === 2) {
+          while (end2 + 1 < list.length && list[end2 + 1].level === 3) end2++;
+        }
+        return end2;
+      };
+      let start = index, end = blockEnd(index);
+      if (list[index].level === 3) {
+        start = index;
+        while (start > 0 && list[start - 1].level === 3) start--;
+        const parent = start - 1;
+        if (direction < 0 && index - 1 <= parent) return;
+        if (direction > 0 && index + 1 > end) return;
+        const target = index + direction;
+        const next = [...list];
+        [next[index], next[target]] = [next[target], next[index]];
+        setDraft({ ...draft, sections: next });
+        return;
+      }
+      if (direction < 0) {
+        if (start === 0) return;
+        let previousStart = start - 1;
+        if (list[previousStart].level === 3) {
+          while (previousStart > 0 && list[previousStart - 1].level === 3) previousStart--;
+          previousStart--;
+        }
+        const previous = list.slice(previousStart, start), block = list.slice(start, end + 1);
+        setDraft({ ...draft, sections: [...list.slice(0, previousStart), ...block, ...previous, ...list.slice(end + 1)] });
+      } else {
+        if (end === list.length - 1) return;
+        const nextEnd = blockEnd(end + 1);
+        const block = list.slice(start, end + 1), next = list.slice(end + 1, nextEnd + 1);
+        setDraft({ ...draft, sections: [...list.slice(0, start), ...next, ...block, ...list.slice(nextEnd + 1)] });
+      }
+    }
     function renderRoles() {
       const card = data?.card;
+      const modern = data?.apiVersion === 2;
+      const readOnly = data?.readOnly === true || !!data && !modern;
+      const modular = card?.modular === true;
+      const moduleEditor = (key) => h(ModuleEditor, {
+        key,
+        domain: key,
+        value: moduleDraft[key],
+        dirty: moduleDirty[key],
+        confirmed: moduleConfirm[key],
+        onChange: (value) => setModuleValue(key, value),
+        onConfirm: (value) => setModuleConfirmValue(key, value),
+        onSave: () => saveModule(key),
+        busy,
+        readOnly
+      });
+      const sectionEditor = draft ? h(
+        "fieldset",
+        { disabled: busy, style: { border: 0, padding: 0, minWidth: 0 } },
+        h("legend", null, draft.source ? "导入预览 · 确认后复制并选用" : "编辑基础卡"),
+        h("p", null, "默认仅用户可改。请只开放自我描述、表达方式或日常形象，保留身份与行为边界。"),
+        h("input", { style: S.input, placeholder: "卡名", value: draft.name, onChange: (e) => setDraft({ ...draft, name: e.target.value }) }),
+        draft.sections.map((s, i) => h(
+          "div",
+          { key: s.id ?? i, style: { marginTop: 14 } },
+          h(
+            "div",
+            { style: row2 },
+            h("input", { style: S.input, placeholder: "章节名", value: s.title, onChange: (e) => modify(i, { title: e.target.value }) }),
+            h("label", null, h("input", {
+              type: "checkbox",
+              checked: s.editable && !emptyGroup(draft.sections, i),
+              disabled: busy || emptyGroup(draft.sections, i),
+              onChange: (e) => modify(i, { editable: e.target.checked })
+            }), "允许大肥鱼修改"),
+            emptyGroup(draft.sections, i) && h("span", { style: wrapMeta2 }, "空分组不能授权：请补正文或仅授权三级子节。"),
+            button("上移", () => moveSection(i, -1)),
+            button("下移", () => moveSection(i, 1)),
+            button(collapsed[s.id ?? i] ? "展开" : "折叠", () => setCollapsed({ ...collapsed, [s.id ?? i]: !collapsed[s.id ?? i] })),
+            button("移除章节", () => removeSection(i))
+          ),
+          !collapsed[s.id ?? i] && h("textarea", {
+            style: multiline2,
+            placeholder: "正文（无需标题）",
+            value: s.text,
+            onChange: (e) => modify(i, { text: e.target.value })
+          })
+        )),
+        h(
+          "div",
+          { style: row2 },
+          button("添加章节", () => setDraft({ ...draft, sections: [...draft.sections, blank()] })),
+          button(draft.id ? "保存修订" : "确认创建并选用", () => request(draft.id ? "edit" : "create", {
+            name: draft.name,
+            sections: normalizedSections(draft.sections),
+            ...draft.source ? { source: draft.source } : {},
+            ...draft.id ? { cardId: data.card.id } : { modules: { safety: "", external: "" } }
+          }), true),
+          button("取消", () => setDraft(null))
+        )
+      ) : h(
+        React.Fragment,
+        null,
+        card && h(
+          React.Fragment,
+          null,
+          h("strong", { style: { display: "block", marginTop: 8, overflowWrap: "anywhere" } }, "插件正式卡「" + card.name + "」 · 修订 " + card.revision),
+          h("p", { style: wrapMeta2 }, "只有明确发布的自述卡版本会更新授权章节。首选、修改草稿或换图不会自动发布。图注与图片不进入聊天提示。"),
+          !readOnly && !card.sections.some((s) => s.editable === true) && h(
+            "p",
+            { style: wrapMeta2 },
+            "当前没有任何允许大肥鱼自主修改的章节。开放步骤：编辑章节与权限 → 允许大肥鱼修改 → 保存修订 → 重新读取。"
+          ),
+          card.sections.map((s) => h(
+            "div",
+            { key: s.id },
+            h("h4", { style: wrapText2 }, s.title, " · ", s.editable === true ? "大肥鱼可改（已授权）" : "用户专属（未授权）"),
+            h("p", { style: wrapMeta2 }, describeRoleAccess(data, s)),
+            s.published && h("p", { style: wrapMeta2 }, provenance(s.published)),
+            h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, s.text)
+          ))
+        )
+      );
+      const historyPanel = card && h(
+        React.Fragment,
+        null,
+        h("h4", null, "版本历史"),
+        data.history.map((v) => h(
+          "div",
+          { key: v.revision, style: row2 },
+          "#" + v.revision,
+          new Date(v.at).toLocaleString(),
+          v.by === "self" ? "大肥鱼" : "用户",
+          v.publication && h("span", { style: wrapText2 }, "发布 · 从修订 " + v.publication.from),
+          button("对比", () => request("diff", { revision: v.revision }))
+        )),
+        diff && h(
+          "div",
+          null,
+          h("strong", null, "版本 " + diff.revision + " → 当前"),
+          !readOnly && button("恢复全部章节与权限", () => {
+            if (window.confirm("将恢复该版本的所有章节和授权。当前版本会保留在历史中。"))
+              request("restoreCard", { revision: diff.revision });
+          }),
+          !diff.changes.length && !diff.removed.length && !diff.moduleChanges?.length && h("p", null, "章节无变化"),
+          diff.removed.map((title2) => h("p", { key: title2, style: wrapText2 }, "已移除：" + title2)),
+          (diff.moduleChanges ?? []).map((change) => h(
+            "div",
+            { key: change.key },
+            h("h4", { style: wrapText2 }, change.key === "safety" ? "安全底线" : "外部工具"),
+            h("p", { style: wrapMeta2 }, "当时未配置 → 当前"),
+            h("textarea", {
+              readOnly: true,
+              style: multiline2,
+              "aria-label": "历史保护域差异",
+              value: (change.before === null ? "（当时未配置）" : change.before) + "\n\n—— 当前 ——\n\n" + change.after
+            }),
+            !readOnly && change.before !== null && button("恢复此域", () => {
+              if (window.confirm("只恢复该保护域，其它章节、保护域与权限保持不变。确认继续？"))
+                request("restoreModule", { cardId: card.id, key: change.key, revision: diff.revision, confirmed: true });
+            })
+          )),
+          diff.changes.map((c) => h(
+            "div",
+            { key: c.id },
+            h("h4", { style: wrapText2 }, c.previousTitle && c.previousTitle !== c.title ? c.previousTitle + " → " + c.title : c.title),
+            h("p", { style: wrapText2 }, "允许大肥鱼修改：", String(c.wasEditable ?? "新增"), " → ", String(c.editable)),
+            (c.previousPublication || c.published) && h("p", { style: wrapMeta2 }, provenance(c.previousPublication) + " → " + provenance(c.published)),
+            h("textarea", { readOnly: true, style: multiline2, value: c.before }),
+            h("textarea", { readOnly: true, style: multiline2, value: c.after }),
+            !readOnly && c.before && button(
+              c.previousPublication || c.published ? "恢复该节正文与关联" : "仅恢复该节正文",
+              () => request("restore", { section: c.id, revision: diff.revision })
+            )
+          ))
+        )
+      );
+      const modulePanel = (key) => modular ? moduleEditor(key) : h(
+        "p",
+        { style: wrapMeta2 },
+        "这张旧卡尚未模块化。请到「人格与设定」选择要迁移的完整章节并显式确认迁移，才能编辑该保护域。"
+      );
       return h(
         "div",
         { style: S.card },
         h("h3", null, "插件角色卡"),
         h("p", { style: S.meta }, "本页只管理插件卡。注入仅用于绑定聊天，独立于记忆开关，不会写回 Bridge。"),
+        data && !modern && h("p", { role: "alert", style: S.warn }, "当前插件后端不支持模块化人格卡（缺少 apiVersion:2）。本页保持只读，请升级插件后重新读取。"),
         data?.policy && !draft && h(
           "div",
           null,
-          !data.readOnly && h("label", null, h("input", {
+          !readOnly && h("label", null, h("input", {
             type: "checkbox",
             disabled: busy || !card,
             checked: data.policy.enabled === true,
             onChange: (e) => request("injection", { enabled: e.target.checked })
           }), "角色卡注入"),
-          h("p", { style: wrapMeta }, "Bridge " + ({ absent: "未接入", on: "开启（含旧版）", off: "关闭", unknown: "状态未知" }[data.policy.bridge] ?? "状态未知") + " · 投递策略 " + providerText(data.policy.provider) + " · 开关冲突 " + (data.policy.conflict === true ? "是" : data.policy.conflict === false ? "否" : "未知")),
-          data.policy.conflict === true && h("p", { role: "alert", style: wrapText }, "两个开关同时开启，插件已暂停投递。要使用插件卡，请关闭 Bridge 的角色卡注入后重新读取。"),
-          h("p", { style: wrapMeta }, describeRoleDelivery(data))
+          h("p", { style: wrapMeta2 }, "Bridge " + ({ absent: "未接入", on: "开启（含旧版）", off: "关闭", unknown: "状态未知" }[data.policy.bridge] ?? "状态未知") + " · 投递策略 " + providerText(data.policy.provider) + " · 开关冲突 " + (data.policy.conflict === true ? "是" : data.policy.conflict === false ? "否" : "未知")),
+          data.policy.conflict === true && h("p", { role: "alert", style: wrapText2 }, "两个开关同时开启，插件已暂停投递。要使用插件卡，请关闭 Bridge 的角色卡注入后重新读取。"),
+          h("p", { style: wrapMeta2 }, describeRoleDelivery(data))
         ),
-        draft ? h(
-          "fieldset",
-          { disabled: busy, style: { border: 0, padding: 0, minWidth: 0 } },
-          h("legend", null, draft.source ? "导入预览 · 确认后复制并选用" : "编辑基础卡"),
-          h("p", null, "默认仅用户可改。请只开放自我描述、表达方式或日常形象，保留身份与行为边界。"),
-          h("input", { style: S.input, placeholder: "卡名", value: draft.name, onChange: (e) => setDraft({ ...draft, name: e.target.value }) }),
-          draft.sections.map((s, i) => h(
-            "div",
-            { key: s.id ?? i, style: { marginTop: 14 } },
-            h(
-              "div",
-              { style: row },
-              h("input", { style: S.input, placeholder: "章节名", value: s.title, onChange: (e) => modify(i, { title: e.target.value }) }),
-              h("label", null, h("input", { type: "checkbox", checked: s.editable, onChange: (e) => modify(i, { editable: e.target.checked }) }), "允许圆子修改"),
-              button("移除章节", () => setDraft({ ...draft, sections: draft.sections.filter((_, j) => i !== j) }))
-            ),
-            h("textarea", { style: multiline, placeholder: "正文（无需标题）", value: s.text, onChange: (e) => modify(i, { text: e.target.value }) })
-          )),
-          h(
-            "div",
-            { style: row },
-            button("添加章节", () => setDraft({ ...draft, sections: [...draft.sections, blank()] })),
-            button(draft.id ? "保存修订" : "确认创建并选用", () => request(
-              draft.id ? "edit" : "create",
-              { name: draft.name, sections: draft.sections, source: draft.source }
-            ), true),
-            button("取消", () => setDraft(null))
-          )
-        ) : h(
+        h(
           React.Fragment,
           null,
           h(
             "div",
-            { style: row },
+            { style: row2 },
             button("重新读取", () => request("read")),
-            data?.readOnly && h("span", null, "只读模式"),
-            data && !data.readOnly && button("新建插件卡", () => setDraft({ name: "", sections: [blank()] })),
-            data && !data.readOnly && button("预览 Bridge 当前卡", () => request("preview"))
+            readOnly && h("span", null, data?.readOnly ? "只读模式" : modern ? "" : "只读模式（旧后端）"),
+            data && !readOnly && button("新建插件卡", () => setDraft({ name: "", sections: [blank()] })),
+            data && !readOnly && button("预览 Bridge 当前卡", () => request("preview"))
           ),
-          data && !card && h("p", null, "尚未创建插件角色卡"),
+          data && !card && h(
+            React.Fragment,
+            null,
+            !draft && h("p", null, "尚未创建插件角色卡"),
+            draft && sectionEditor
+          ),
           card && h(
             React.Fragment,
             null,
             h(
               "div",
-              { style: row },
+              { style: row2 },
               h(
                 "select",
                 {
                   style: { ...S.input, maxWidth: "100%" },
                   "aria-label": "当前插件卡",
-                  disabled: busy || data.readOnly,
+                  disabled: busy || readOnly,
                   value: card.id,
-                  onChange: (e) => request("select", { id: e.target.value })
+                  onChange: (e) => {
+                    if ((draft || moduleDirtyRef.current.safety || moduleDirtyRef.current.external) && !window.confirm("当前卡有未保存的修改，切换后会清空这些草稿，继续？")) return;
+                    request("select", { id: e.target.value });
+                  }
                 },
                 data.choices.map((c) => h("option", { key: c.id, value: c.id }, c.name))
               ),
-              !data.readOnly && button("编辑章节与权限", () => setDraft(card)),
-              !data.readOnly && button(data.paused ? "恢复自主修改" : "暂停自主修改", () => request("pause", { paused: !data.paused }))
+              !readOnly && button("编辑章节与权限", () => setDraft(card)),
+              !readOnly && button(data.paused ? "恢复自主修改" : "暂停自主修改", () => request("pause", { paused: !data.paused }))
             ),
-            h("strong", { style: { display: "block", marginTop: 8, overflowWrap: "anywhere" } }, "插件正式卡「" + card.name + "」 · 修订 " + card.revision),
-            h("p", { style: wrapMeta }, "只有明确发布的自述卡版本会更新授权章节。首选、修改草稿或换图不会自动发布。图注与图片不进入聊天提示。"),
-            !data.readOnly && !card.sections.some((s) => s.editable === true) && h(
-              "p",
-              { style: wrapMeta },
-              "当前没有任何允许圆子自主修改的章节。开放步骤：编辑章节与权限 → 允许圆子修改 → 保存修订 → 重新读取。"
-            ),
-            card.sections.map((s) => h(
-              "div",
-              { key: s.id },
-              h("h4", { style: wrapText }, s.title, " · ", s.editable === true ? "圆子可改（已授权）" : "用户专属（未授权）"),
-              h("p", { style: wrapMeta }, describeRoleAccess(data, s)),
-              s.published && h("p", { style: wrapMeta }, provenance(s.published)),
-              h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, s.text)
-            )),
-            h("h4", null, "版本历史"),
-            data.history.map((v) => h(
-              "div",
-              { key: v.revision, style: row },
-              "#" + v.revision,
-              new Date(v.at).toLocaleString(),
-              v.by === "self" ? "圆子" : "用户",
-              v.publication && h("span", { style: wrapText }, "发布 · 从修订 " + v.publication.from),
-              button("对比", () => request("diff", { revision: v.revision }))
-            )),
-            diff && h(
+            h(RoleTabs, { tab: moduleTab, onTab: setModuleTab, busy }),
+            moduleTab === "sections" && h(
               "div",
               null,
-              h("strong", null, "版本 " + diff.revision + " → 当前"),
-              !data.readOnly && button("恢复全部章节与权限", () => {
-                if (window.confirm("将恢复该版本的所有章节和授权。当前版本会保留在历史中。"))
-                  request("restoreCard", { revision: diff.revision });
-              }),
-              !diff.changes.length && !diff.removed.length && h("p", null, "章节无变化"),
-              diff.removed.map((title2) => h("p", { key: title2, style: wrapText }, "已移除：" + title2)),
-              diff.changes.map((c) => h(
-                "div",
-                { key: c.id },
-                h("h4", { style: wrapText }, c.previousTitle && c.previousTitle !== c.title ? c.previousTitle + " → " + c.title : c.title),
-                h("p", { style: wrapText }, "允许圆子修改：", String(c.wasEditable ?? "新增"), " → ", String(c.editable)),
-                (c.previousPublication || c.published) && h("p", { style: wrapMeta }, provenance(c.previousPublication) + " → " + provenance(c.published)),
-                h("textarea", { readOnly: true, style: multiline, value: c.before }),
-                h("textarea", { readOnly: true, style: multiline, value: c.after }),
-                !data.readOnly && c.before && button(
-                  c.previousPublication || c.published ? "恢复该节正文与关联" : "仅恢复该节正文",
-                  () => request("restore", { section: c.id, revision: diff.revision })
-                )
-              ))
-            )
+              sectionEditor,
+              !draft && h(MigrationPanel, {
+                card,
+                readOnly,
+                busy,
+                mapping: migration,
+                setMapping: updateMigration,
+                preview: modulePreview,
+                onPreview: previewMigration,
+                onCommit: commitMigration,
+                onCancel: () => {
+                  setModulePreview(null);
+                  setMigration({});
+                }
+              })
+            ),
+            moduleTab === "safety" && modulePanel("safety"),
+            moduleTab === "external" && h(
+              "div",
+              null,
+              modulePanel("external"),
+              h("p", { style: wrapMeta2 }, "记忆用法由插件按实际挂载工具生成；卡内不提供可编辑的记忆模块。")
+            ),
+            moduleTab === "history" && historyPanel,
+            h(InjectionPreview, {
+              data,
+              preview: deliveryPreview,
+              canPreview: modern,
+              onPreview: () => request("previewDelivery", { cardId: card.id }),
+              busy
+            })
           )
         )
       );
@@ -732,7 +1143,7 @@ var settings = (() => {
   );
 
   // ui/pages/status.js
-  function Status({ state }) {
+  function Status({ state, chatArchive = null }) {
     const mem = state?.memory || {};
     const mood = state?.mood;
     const diary = state?.diary || {};
@@ -823,7 +1234,8 @@ var settings = (() => {
           value: mail?.total,
           hint: mail ? `未读 ${mail.unread}` : ""
         })
-      )
+      ),
+      chatArchive
     );
   }
 
@@ -1302,7 +1714,7 @@ var settings = (() => {
 
   // ui/pages/autonomy/journal.js
   var pageSize = 5;
-  var row2 = {
+  var row3 = {
     ...S.btn,
     display: "flex",
     alignItems: "center",
@@ -1346,7 +1758,7 @@ var settings = (() => {
             "button",
             {
               type: "button",
-              style: row2,
+              style: row3,
               disabled: busy,
               onClick: toggle,
               "aria-expanded": open,
@@ -1647,7 +2059,7 @@ var settings = (() => {
   var labels = { identity: "自我认知", appearance: "形象设定", cards: "人设卡与角色卡", notes: "写给自己的笔记" };
   var kinds = { work: "当前稿", archive: "历史版本", draft: "草稿" };
   var states = { ready: "待复制", saved: "已保存", skip: "已跳过", conflict: "冲突", failed: "失败" };
-  var row3 = { ...S.actions, marginTop: 10 };
+  var row4 = { ...S.actions, marginTop: 10 };
   var wrap = { ...S.meta, overflowWrap: "anywhere" };
   function readImage(file) {
     return new Promise((resolve, reject) => {
@@ -1755,7 +2167,7 @@ var settings = (() => {
         !isLocal && h(
           "div",
           null,
-          h("div", { style: row3 }, field("按项目或文件名筛选", filter, search)),
+          h("div", { style: row4 }, field("按项目或文件名筛选", filter, search)),
           h(
             "div",
             { style: { maxHeight: 230, overflowY: "auto", marginTop: 6 } },
@@ -1788,7 +2200,7 @@ var settings = (() => {
         ),
         !selection.length && h(
           "label",
-          { style: row3 },
+          { style: row4 },
           h("span", { style: S.meta }, "或选择一张本地设定图（最多 16 MiB）"),
           h("input", {
             type: "file",
@@ -1825,19 +2237,19 @@ var settings = (() => {
           ),
           selection.length > 1 && h(
             "label",
-            { style: { ...row3, ...S.meta } },
+            { style: { ...row4, ...S.meta } },
             h("input", { type: "checkbox", checked: merge, disabled: blocked, onChange: (e) => combine(e.target.checked) }),
             "合并为同一条目的历史版本（同一项目的同名当前稿和旧稿）"
           ),
           selection.map((s, i) => h(
             "div",
-            { key: s.key ?? "local", style: row3 },
+            { key: s.key ?? "local", style: row4 },
             h("span", { style: wrap }, s.file),
             (!merge || i === 0) && field("档案标题", s.title, (title2) => select(selection.map((entry, n) => n === i ? { ...entry, title: title2 } : entry))),
             button("移除", () => changeSelection(selection.filter((_, n) => n !== i)))
           ))
         ),
-        h("div", { style: row3 }, button("预览导入", makePreview, !category || !selection.length, true), button("取消", reset))
+        h("div", { style: row4 }, button("预览导入", makePreview, !category || !selection.length, true), button("取消", reset))
       );
     }
     function review() {
@@ -1866,7 +2278,7 @@ var settings = (() => {
         }),
         h(
           "div",
-          { style: row3 },
+          { style: row4 },
           ready && button("确认复制 " + results.filter((r) => r.status === "ready").length + " 项", apply, false, true),
           button("调整选择", () => {
             if (!ready) changeSelection(selection.filter((s) => results.some((r) => r.error && (!items[r.i].keys || items[r.i].keys.includes(s.key)))));
@@ -1884,7 +2296,7 @@ var settings = (() => {
       h("div", { style: S.meta }, "只收录她本人的自我认知、形象设定、自述卡和给自己的笔记。主动查阅的内容可能保留在会话历史中。"),
       !catalog && h(
         "div",
-        { style: row3 },
+        { style: row4 },
         button("从作品库导入", () => run(async () => setCatalog(await request({ action: "sources" })))),
         open && button("打开档案目录", open)
       ),
@@ -2465,6 +2877,309 @@ var settings = (() => {
     return { renderInject, invalidateInjection: () => setInj(null) };
   }
 
+  // ui/pages/chat-archive.js
+  var MODES = [
+    ["A", "A · 角色按需手写（默认，不新增后台模型请求）"],
+    ["B", "B · 插件后台独立请求（会新增模型费用）"],
+    ["C", "C · 先等角色，到期后后台补缺（会新增模型费用）"]
+  ];
+  var CAPTURE = { on: "已开启", off: "未开启", unavailable: "不可用", paused: "已暂停" };
+  var MAINT = { "plugin-dsh": "插件（DSH 直聊）", "plugin-qq": "插件 + QQ Bridge", bridge: "Bridge", off: "关闭" };
+  var ISSUES = {
+    unavailable: "归档不可用",
+    paused: "归档已暂停",
+    gap: "存在未投递缺口",
+    stale: "队列心跳已过期",
+    backlog: "队列仍有待投递",
+    conflict: "存在需要人工核对的冲突",
+    incomplete: "当日原文尚未完整",
+    "too-large": "原文超过单次摘要上限，需人工分页",
+    failed: "后台摘要多次失败",
+    review: "旧摘要待复核"
+  };
+  var unknown = (value) => value === null || value === void 0;
+  function timeText(ms) {
+    if (unknown(ms)) return "未知";
+    try {
+      return new Date(ms).toLocaleString("zh-CN", { hour12: false });
+    } catch {
+      return "未知";
+    }
+  }
+  function useChatArchive({ initial, jget, jpost }) {
+    const [snapshot, setSnapshot] = React.useState(null);
+    const [draft, setDraft] = React.useState({ mode: "A", graceDays: 2, confirmCost: false });
+    const [loading, setLoading] = React.useState(false);
+    const [error, setError] = React.useState("");
+    const [saving, setSaving] = React.useState(false);
+    const [dirty, setDirty] = React.useState(false);
+    const [conflict, setConflict] = React.useState(null);
+    const [notice, setNotice] = React.useState("");
+    const generation = React.useRef(0);
+    const bindingRef = React.useRef(initial);
+    const savingRef = React.useRef(false);
+    const dirtyRef = React.useRef(false);
+    const sig = (b) => `${b?.id ?? ""}:${b?.revision ?? 0}:${b?.bound ? 1 : 0}`;
+    async function load(resetDraft, g) {
+      setLoading(true);
+      setError("");
+      try {
+        const next = await jget("/chat-settings");
+        if (g !== generation.current) return;
+        setSnapshot(next);
+        if (resetDraft || !dirtyRef.current) {
+          setDraft({ mode: next.mode, graceDays: next.graceDays, confirmCost: false });
+          dirtyRef.current = false;
+          setDirty(false);
+        }
+        setConflict(null);
+        setNotice("");
+      } catch (e) {
+        if (g !== generation.current) return;
+        setError(e?.message ?? String(e));
+      } finally {
+        if (g === generation.current) setLoading(false);
+      }
+    }
+    React.useEffect(() => {
+      const g = ++generation.current;
+      if (bindingRef.current?.bound) void load(true, g);
+    }, []);
+    function onBindingSnapshot(next) {
+      if (sig(next) === sig(bindingRef.current)) return;
+      generation.current += 1;
+      bindingRef.current = next;
+      savingRef.current = false;
+      dirtyRef.current = false;
+      setSnapshot(null);
+      setDraft({ mode: "A", graceDays: 2, confirmCost: false });
+      setDirty(false);
+      setConflict(null);
+      setError("");
+      setSaving(false);
+      setNotice("");
+      if (next?.bound) void load(true, generation.current);
+    }
+    function markDirty(change) {
+      dirtyRef.current = true;
+      setDirty(true);
+      setConflict(null);
+      setNotice("");
+      setDraft((prev) => ({ ...prev, ...change }));
+    }
+    async function refresh() {
+      if (!bindingRef.current?.bound) return;
+      await load(false, generation.current);
+    }
+    async function save() {
+      if (savingRef.current || !snapshot || snapshot.readOnly || !dirtyRef.current) return;
+      const g = generation.current;
+      savingRef.current = true;
+      setSaving(true);
+      setError("");
+      setNotice("");
+      try {
+        const next = await jpost("/chat-settings", {
+          version: snapshot.version,
+          mode: draft.mode,
+          graceDays: Number(draft.graceDays),
+          confirmCost: draft.mode === "A" ? false : !!draft.confirmCost
+        });
+        if (g !== generation.current) return;
+        setSnapshot(next);
+        setDraft({ mode: next.mode, graceDays: next.graceDays, confirmCost: false });
+        dirtyRef.current = false;
+        setDirty(false);
+        setConflict(null);
+        setNotice("已保存，下一次后台轮询按新设置执行。");
+      } catch (e) {
+        if (g !== generation.current) return;
+        if (e?.status === 409 && e?.code === "stale") {
+          try {
+            const latest = await jget("/chat-settings");
+            if (g !== generation.current) return;
+            setSnapshot(latest);
+            setDraft((prev) => ({ ...prev, confirmCost: false }));
+            dirtyRef.current = true;
+            setDirty(true);
+            setConflict(latest);
+            setError("服务端配置已变化：已读取当前值，请核对与待保存输入的差异后重新确认。");
+          } catch (loadError) {
+            if (g === generation.current) setError(loadError?.message ?? String(loadError));
+          }
+        } else {
+          setError(e?.message ?? String(e));
+        }
+      } finally {
+        if (g === generation.current) {
+          savingRef.current = false;
+          setSaving(false);
+        }
+      }
+    }
+    const archive = {
+      bound: !!bindingRef.current?.bound,
+      snapshot,
+      draft,
+      loading,
+      error,
+      saving,
+      dirty,
+      conflict,
+      notice,
+      setMode: (mode) => {
+        markDirty({ mode, confirmCost: false });
+        if (mode !== "C") setDraft((prev) => ({ ...prev, graceDays: 2 }));
+      },
+      setGraceDays: (value) => markDirty({ graceDays: value }),
+      setConfirm: (value) => markDirty({ confirmCost: !!value }),
+      save,
+      refresh
+    };
+    return {
+      renderChatArchive: () => h(ChatArchive, { archive }),
+      onBindingSnapshot
+    };
+  }
+  function ChatArchive({ archive }) {
+    const { bound, snapshot, draft, loading, error, saving, dirty, conflict, notice } = archive;
+    if (!bound) return h(
+      "section",
+      { style: S.card },
+      h("h3", { style: S.h3 }, "聊天原文与摘要"),
+      h("div", { style: S.meta }, "未绑定会话：绑定后由插件保存原文并生成摘要。")
+    );
+    if (loading && !snapshot) return h(
+      "section",
+      { style: S.card },
+      h("h3", { style: S.h3 }, "聊天原文与摘要"),
+      h("div", { style: S.meta }, "正在读取归档配置…")
+    );
+    if (error && !snapshot) return h(
+      "section",
+      { style: S.card },
+      h("h3", { style: S.h3 }, "聊天原文与摘要"),
+      h("div", { style: S.err }, error),
+      h("button", { type: "button", style: S.btn, onClick: archive.refresh }, "重试")
+    );
+    if (!snapshot) return h(
+      "section",
+      { style: S.card },
+      h("h3", { style: S.h3 }, "聊天原文与摘要"),
+      h("div", { style: S.meta }, "暂无可显示的归档状态。")
+    );
+    const health = snapshot.health || {};
+    const readOnly = snapshot.readOnly === true;
+    const grace = Number(draft.graceDays);
+    const graceValid = Number.isInteger(grace) && grace >= 1 && grace <= 30;
+    const needConfirm = draft.mode !== "A" && draft.confirmCost !== true;
+    const disabled = readOnly || saving;
+    const rows = [
+      ["采集", CAPTURE[health.capture] ?? "未知"],
+      ["维护方", MAINT[health.maintenance] ?? (unknown(health.maintenance) ? "未知" : String(health.maintenance))],
+      ["最近归档", health.lastDay ? String(health.lastDay) : health.capture === "off" ? "未开启" : "暂无"],
+      ["待摘", unknown(health.pending) ? "未知" : String(health.pending)],
+      ["队列", unknown(health.queue) ? "未知" : String(health.queue)],
+      ["队列心跳", timeText(health.queueAt)],
+      ["阻塞原因", unknown(health.issue) ? "无" : ISSUES[health.issue] ?? "未知原因"],
+      ["生效日", snapshot.eligibleFrom ? String(snapshot.eligibleFrom) : "未设置"]
+    ];
+    return h(
+      "section",
+      { style: S.card, "aria-label": "聊天原文与摘要" },
+      h(
+        "div",
+        { style: S.actions },
+        h("h3", { style: { ...S.h3, margin: 0 } }, "聊天原文与摘要"),
+        h("button", {
+          type: "button",
+          style: { ...S.btnTiny, marginLeft: "auto" },
+          disabled: loading || saving,
+          onClick: archive.refresh
+        }, loading ? "刷新中…" : "刷新状态")
+      ),
+      h("p", { style: S.meta }, "原文由当前绑定范围保存，已有旧档不会被新模式混用。模式与费用只在下面明确保存后生效。"),
+      readOnly && h("div", { style: S.warn }, "只读模式：可查看，不能修改归档设置。"),
+      h("div", { style: S.kv }, ...rows.flatMap(([label, value]) => [
+        h("span", { key: label + "-k", style: S.kt }, label),
+        h("span", { key: label + "-v" }, value)
+      ])),
+      h(
+        "div",
+        { style: { ...S.box, display: "grid", gap: 8 } },
+        ...MODES.map(([mode, label]) => h(
+          "label",
+          { key: mode, style: { display: "flex", gap: 8, alignItems: "flex-start" } },
+          h("input", {
+            type: "radio",
+            name: "dfy-chat-mode",
+            checked: draft.mode === mode,
+            disabled,
+            onChange: () => archive.setMode(mode)
+          }),
+          h("span", { style: { fontSize: 13, lineHeight: 1.6 } }, label)
+        )),
+        draft.mode === "C" && h(
+          "label",
+          { style: { display: "flex", gap: 8, alignItems: "center", fontSize: 13 } },
+          "等待角色补缺的完整天数",
+          h("input", {
+            type: "number",
+            min: 1,
+            max: 30,
+            step: 1,
+            style: { ...S.input, flex: "0 1 90px" },
+            value: draft.graceDays,
+            disabled,
+            "aria-label": "等待天数",
+            onChange: (e) => archive.setGraceDays(Number(e.target.value))
+          })
+        ),
+        draft.mode !== "A" && h(
+          "label",
+          { style: { display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 } },
+          h("input", {
+            type: "checkbox",
+            checked: draft.confirmCost === true,
+            disabled,
+            onChange: (e) => archive.setConfirm(e.target.checked)
+          }),
+          h("span", null, "我确认选择后台整理会新增模型请求与费用；只处理生效日及之后结束、且尚未完成的日子。")
+        ),
+        h("div", { style: S.meta }, "A 模式不发起额外后台请求。B/C 失败会保留原文与待办；不会自动追补生效日之前的历史。"),
+        !graceValid && h("div", { style: S.err }, "等待天数必须是 1 到 30 的整数。"),
+        conflict && h(
+          "div",
+          { style: S.warn },
+          `服务端当前为 ${conflict.mode}，等待 ${conflict.graceDays} 天；待保存输入为 ${draft.mode}，等待 ${draft.graceDays} 天。请核对后重新勾选费用确认并保存。`
+        )
+      ),
+      h(
+        "div",
+        { style: { ...S.actions, marginTop: 10 } },
+        h("button", {
+          type: "button",
+          style: S.btnPrimary,
+          disabled: disabled || !dirty || !graceValid || needConfirm,
+          onClick: archive.save
+        }, saving ? "保存中…" : "保存归档设置"),
+        h("span", { style: S.meta }, saving ? "正在保存…" : dirty ? "有未保存的修改" : "与服务端一致")
+      ),
+      error && h(
+        "div",
+        { style: S.err, marginTop: 8 },
+        error,
+        h("button", {
+          type: "button",
+          style: { ...S.btnTiny, marginLeft: 8 },
+          disabled: loading || saving,
+          onClick: archive.refresh
+        }, "重试")
+      ),
+      notice && h("div", { style: S.ok, marginTop: 8 }, notice)
+    );
+  }
+
   // ui/panel.js
   var TABS = [
     ["status", "大肥鱼状态"],
@@ -2484,7 +3199,7 @@ var settings = (() => {
       null,
       h("span", { className: "dfy-logo" }, icon("Fish")),
       h("h2", null, "大肥鱼记忆"),
-      h("code", { className: "dfy-version" }, "v0.17.0"),
+      h("code", { className: "dfy-version" }, "v0.18.0"),
       h(
         "div",
         { className: "dfy-service" },
@@ -2669,9 +3384,10 @@ var settings = (() => {
     const renderTuning = useTuning(shared);
     const { renderInject, invalidateInjection } = useInjection(shared);
     const { renderRoles, onBindingSnapshot } = useRoles({ ...shared, initial, busy: allBusy, setBusy: setRolesBusy });
+    const { renderChatArchive, onBindingSnapshot: onChatBindingSnapshot } = useChatArchive({ initial, jget, jpost });
     const pages = {
       roles: renderRoles,
-      status: () => h(Status, { state }),
+      status: () => h(Status, { state, chatArchive: renderChatArchive() }),
       autonomy: () => h(Activity, { jget, jpost }),
       logs: () => h(RuntimeLogs, { jget }),
       dir: renderDir,
@@ -2683,7 +3399,20 @@ var settings = (() => {
       React.Fragment,
       null,
       h(Header, { connection: overview.connection, refresh: load, settings: () => setTab("tuning"), busy: allBusy }),
-      h(Binding, { initial, jget, jpost, busy: allBusy, setBusy, setErr, flash, invalidateInjection, onBindingSnapshot }),
+      h(Binding, {
+        initial,
+        jget,
+        jpost,
+        busy: allBusy,
+        setBusy,
+        setErr,
+        flash,
+        invalidateInjection,
+        onBindingSnapshot: (next) => {
+          onBindingSnapshot(next);
+          onChatBindingSnapshot(next);
+        }
+      }),
       h(
         "nav",
         { className: "dfy-tabs", "aria-label": "记忆插件" },

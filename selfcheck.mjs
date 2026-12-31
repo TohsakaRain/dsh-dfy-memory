@@ -1139,7 +1139,7 @@ ok(statsWorks(wDir).latest, '统计里有最新一件');
   const mdFile = path.join(state2, 'emotion.md');
   ok(fs.existsSync(mdFile), '心情 v2：保存时会写 emotion.md', mdFile);
   const md = fs.existsSync(mdFile) ? fs.readFileSync(mdFile, 'utf8') : '';
-  ok(/^# 大肥鱼的心情/.test(md), '心情 v2：md 有标题', md.slice(0, 20));
+  ok(/^# 大肥鱼的心情/.test(md.replace(/^<!-- dfy-emotion-overview:v1 -->\n/,'')), '心情 v2：md 有标题', md.slice(0, 20));
   ok(md.includes('## 此刻'), '心情 v2：md 有「此刻」段', '');
   ok(md.includes('## 好感度'), '心情 v2：md 有「好感度」段', '');
   ok(md.includes('## 最近 7 天'), '心情 v2：md 有「最近 7 天」段', '');
@@ -1975,7 +1975,6 @@ console.log('\n[1129] 角色卡三件套 / 压缩提醒 / 未完成事项 / 时�
 console.log(`\n通过 ${pass} / 失败 ${fail}`);
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);
-
 
 
 
