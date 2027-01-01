@@ -8,7 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { createMemoryFacade, resolvePaths, registerTools, describePaths } from '../index.js';
 import { createBinding } from '../lib/session-binding.js';
 import { handleApi, moveDataRoot, probeDataRoot } from '../lib/webapi.mjs';
-import { auditPersonal } from '../lib/personal-store.js';
+import { auditPersonal, purgeExpired } from '../lib/personal-store.js';
+import { digest } from '../lib/personal-files.js';
 import { buildTimeline } from '../lib/timeline.js';
 
 for(const name of Object.keys(process.env)) if (/^DFY_/i.test(name)) delete process.env[name];
@@ -25,6 +26,74 @@ function fixture(t){
   const facade=createMemoryFacade(paths,{binding});
   return {tmp,paths,binding,facade,p:facade.personal,root:paths.personalDir};
 }
+
+test('personal deleteVersion is sparse, respects shared blobs and expires backups at 30 days',t=>{
+  const {p,root,paths,binding}=fixture(t);
+  const {id}=ok(p.save({category:'identity',title:'A',text:'one'})).item;
+  ok(p.save({id,expectedVersion:1,text:'two'}));
+  ok(p.save({id,expectedVersion:2,text:'one'}));
+  const cmd={action:'deleteVersion',id,expectedVersion:3,version:1,confirmed:true};
+  const ro=createMemoryFacade(paths,{binding,readOnlyTools:true}).personal;
+  assert.equal(ro.manage(cmd).ok,false);
+  for(const fields of [{expectedVersion:2},{version:3},{confirmed:false},{version:undefined},{action:'delete'}])
+    assert.equal(p.manage({...cmd,...fields}).ok,false);
+  ok(p.manage(cmd));
+  assert.equal(p.read({id,version:1}).ok,false);
+  assert.deepEqual(ok(p.list({id})).items.map(v=>v.version),[3,2]);
+  assert.equal(ok(p.read({id})).text,'one');
+  assert.equal(ok(p.manage({...cmd,action:'restore',version:2})).item.version,4);
+  ok(p.manage({action:'delete',id,expectedVersion:4,confirmed:true}));
+  assert.equal(p.read({id}).ok,false);
+  assert.equal(ok(p.list({})).total,0);
+  const dir=path.join(root,'versions','recovery');
+  const names=fs.readdirSync(dir);
+  assert.equal(names.length,2);
+  const times=names.map(n=>Number(n.slice(0,13)));
+  const sweep=now=>purgeExpired(root,digest('demo'),()=>{},now);
+  assert.equal(sweep(Math.min(...times)+30*86400000-1),0);
+  assert.ok(names.some(n=>fs.readFileSync(path.join(dir,n,digest('one')+'.md'),'utf8')==='one'));
+  assert.equal(sweep(Math.max(...times)+30*86400000),2);
+  assert.equal(ok(auditPersonal(root,'demo')).untracked,0);
+});
+
+test('personal deletion replays after interruption, preserves linked image and removes preference',t=>{
+  const {p,root,tmp,facade}=fixture(t);
+  const {id}=ok(p.save({category:'cards',title:'A',text:'draft'})).item;
+  ok(p.manage({action:'prefer',id,expectedVersion:1}));
+  const source=path.join(tmp,'source.png');
+  fs.writeFileSync(source,png);
+  const {file}=facade.works.saveImage({source,title:'fixture',project:'images'});
+  const picture=ok(p.save({category:'appearance',title:'keep',workFile:file,link:{id}})).item;
+  const rename=fs.renameSync;
+  try{
+    fs.renameSync=(a,b)=>{if(b===path.join(root,'index.json'))throw Error('interrupted');return rename(a,b);};
+    assert.equal(p.manage({action:'delete',id,expectedVersion:1,confirmed:true}).ok,false);
+  }finally{fs.renameSync=rename;}
+  assert.equal(ok(auditPersonal(root,'demo')).action,'resume');
+  ok(auditPersonal(root,'demo',{repair:true}));
+  assert.equal(p.read({id}).ok,false);
+  assert.equal(ok(p.read({id:picture.id})).item.link,undefined);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'index.json'))).preferred,null);
+});
+
+test('role reader tracks authorized updates without indexing or overwriting user edits',t=>{
+  const {facade,p,root}=fixture(t);
+  const role=facade.role;
+  const start=ok(role.panel({action:'read'}));
+  const card=ok(role.panel({action:'create',version:start.version,name:'demo',
+    sections:[{title:'about',text:'initial',editable:true}]}));
+  const file=path.join(root,'cards','当前人格卡.md');
+  assert.match(fs.readFileSync(file,'utf8'),/initial/);
+  const write=(r,text)=>ok(role.tool({action:'write',section:r.card.sections[0].id,version:r.version,text:text.repeat(60)}));
+  const second=write(card,'updated');
+  assert.match(fs.readFileSync(file,'utf8'),/updated/);
+  assert.equal(ok(p.list({category:'cards'})).total,0);
+  assert.equal(ok(auditPersonal(root,'demo')).untracked,0);
+  assert.equal(p.save({category:'cards',title:'当前人格卡',text:'x'}).ok,false);
+  fs.writeFileSync(file,'hand edit');
+  assert.equal(write(second,'next').viewPending,true);
+  assert.equal(fs.readFileSync(file,'utf8'),'hand edit');
+});
 
 test('P1 four categories, versions, constrained paths, preferred card, restore and isolation',t=>{
   const {tmp,p,root,paths,binding,facade}=fixture(t);

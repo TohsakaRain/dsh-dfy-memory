@@ -93,6 +93,17 @@ export function apply(ctx, config = {}) {
     catch (err) { log('[dfy-memory] 作品库初始化失败：' + err.message); }
   }
   const trace=createRuntimeLog(path.join(paths.stateDir,'logs'),'memory',config.runtimeLog,log);
+  if(!config.readOnlyTools)ctx.effect?.(()=>{
+    const sweep=()=>{
+      if(!binding.read().chatSessionId)return;
+      if(!facade.personal.sweep().ok)log('[dfy-memory] 个人档案灾备清理未完成，将在下次检查时重试');
+      if(!facade.role.refreshView().ok)log('[dfy-memory] 人格卡阅读版未更新，请检查同名文件或目录权限');
+    };
+    sweep();
+    const timer=setInterval(sweep,3600000);
+    timer.unref?.();
+    return ()=>clearInterval(timer);
+  });
   // 可选宿主服务。只读取会话摘要，不恢复 Agent，不读取消息。
   let listener, chatSummary;
   const archive=config.chatJournal===true && config.readOnlyTools!==true;

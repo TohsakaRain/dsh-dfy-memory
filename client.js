@@ -3199,7 +3199,7 @@ var settings = (() => {
       null,
       h("span", { className: "dfy-logo" }, icon("Fish")),
       h("h2", null, "大肥鱼记忆"),
-      h("code", { className: "dfy-version" }, "v0.18.0"),
+      h("code", { className: "dfy-version" }, "v0.19.0"),
       h(
         "div",
         { className: "dfy-service" },
