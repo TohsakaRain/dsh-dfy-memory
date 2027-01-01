@@ -1,25 +1,47 @@
-import { React } from './react.js';
+import { React, h } from './react.js';
 
-// 状态和目录共用根目录信息。刷新时保留用户正在编辑的路径。
-export function useOverview({jget, setErr}) {
+// 首次进入目录页才探测路径。刷新时保留用户正在编辑的路径。
+export function useOverview({tab, jget}) {
   const [state, setState] = React.useState(null);
   const [info, setInfo] = React.useState(null);
   const [draft, setDraft] = React.useState('');
   const [connection,setConnection] = React.useState('loading');
-  const load = React.useCallback(async () => {
-    setConnection('loading');
-    setErr('');
+  const [stateError,setStateError] = React.useState('');
+  const [pathError,setPathError] = React.useState('');
+  const pending = React.useRef(false);
+  const loadPaths = React.useCallback(async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setPathError('');
     try {
-      const [s, pi] = await Promise.all([jget('/state'), jget('/paths')]);
-      setConnection('ready');
-      setState(s);
+      const pi = await jget('/paths');
       setInfo(pi);
       setDraft(prev => prev || pi?.dataRoot || '');
     } catch (e) {
-      setConnection('error');
-      setErr(String(e?.message ?? e));
+      setPathError(String(e?.message ?? e));
+    } finally {
+      pending.current = false;
     }
-  }, [jget, setErr]);
-  React.useEffect(() => { load(); }, [load]);
-  return {connection, state, setState, info, setInfo, draft, setDraft, load};
+  }, [jget]);
+  React.useEffect(() => {
+    if (tab === 'dir' && !info && !pathError) void loadPaths();
+  }, [tab, info, pathError, loadPaths]);
+
+  const loadState = React.useCallback(async () => {
+    setConnection('loading');
+    setStateError('');
+    try {
+      setState(await jget('/state'));
+      setConnection('ready');
+    } catch (e) {
+      setConnection('error');
+      setStateError(String(e?.message ?? e));
+    }
+  }, [jget]);
+  React.useEffect(() => { void loadState(); }, [loadState]);
+  const load = () => Promise.all([loadState(), (info || tab==='dir') && loadPaths()]);
+  const directoryError = pathError
+    ? h('div',{role:'alert'},pathError,h('button',{onClick:loadPaths},'重试'))
+    : null;
+  return {stateError, directoryError, connection, state, setState, info, setInfo, draft, setDraft, load};
 }

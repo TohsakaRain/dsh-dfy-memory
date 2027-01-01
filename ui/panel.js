@@ -34,25 +34,28 @@ function Header({connection, refresh, settings, busy}) {
     h('h2',null,'大肥鱼记忆'),
     h('code',{className:'dfy-version'},'v'+DFY_VERSION),
     h('div',{className:'dfy-service'},
-      h('span',{role:'status',title:'插件状态与目录接口','data-state':connection},status[connection])),
+      h('span',{role:'status',title:'插件状态接口','data-state':connection},status[connection])),
     h('button',{type:'button',style:S.btn,title:'记忆参数','aria-label':'打开记忆设置',onClick:settings},icon('Settings')),
-    h('button',{type:'button',style:S.btn,title:'刷新状态与目录','aria-label':'刷新',disabled:busy||connection==='loading',onClick:refresh},icon('RefreshCw')));
+    h('button',{type:'button',style:S.btn,title:'刷新状态和已加载的目录','aria-label':'刷新',disabled:busy||connection==='loading',onClick:refresh},icon('RefreshCw')));
 }
 
 const api=settingsApi();
-function Panel() {
+export function renderPanel() { return h('div',{className:'dfy-light'},h('style',null,DFY_CSS),h('div',{className:'dfy-shell'},h(Settings,api))); }
+
+function Settings({jget,jpost}) {
   const [initial,setInitial]=React.useState(null);
-  const [error,setError]=React.useState('');
-  const load=()=>api.jget('/binding').then(setInitial).catch(e=>setError(e.message));
-  React.useEffect(()=>{load();},[]);
-  if (initial) return h(Settings,{...api,initial});
-  return h('div',{style:S.card},h('h3',{style:S.h3},'会话绑定'),
-    error?h('div',{style:S.err},error,h('button',{style:S.btn,onClick:load},'重试')):'正在读取 DSH 会话…');
-}
-
-export function renderPanel() { return h('div',{className:'dfy-light'},h('style',null,DFY_CSS),h('div',{className:'dfy-shell'},h(Panel))); }
-
-function Settings({jget,jpost,initial}) {
+  const [bindingError,setBindingError]=React.useState('');
+  const [attempt,retry]=React.useReducer(n=>n+1,0);
+  React.useEffect(()=>{
+    let active=true;
+    setBindingError('');
+    jget('/binding').then(next=>{
+      if (!active) return;
+      setInitial(next);
+      updateBinding(next);
+    }).catch(e=>{if(active)setBindingError(e.message);});
+    return ()=>{active=false;};
+  },[jget,attempt]);
   const [tab, setTab] = React.useState('status');
   const [err, setErr] = React.useState('');
   const [msg, setMsg] = React.useState('');
@@ -71,19 +74,29 @@ function Settings({jget,jpost,initial}) {
 
   const {renderRoles,onBindingSnapshot}=useRoles({...shared,initial,busy:allBusy,setBusy:setRolesBusy});
   const {renderChatArchive,onBindingSnapshot:onChatBindingSnapshot}=useChatArchive({initial,jget,jpost});
+  function updateBinding(next) {
+    onBindingSnapshot(next);
+    onChatBindingSnapshot(next);
+  }
   const pages = {
-    roles:renderRoles,
-    status: () => h(Status, {state, chatArchive: renderChatArchive()}),
+    roles:initial ? renderRoles : () => null,
+    status: () => h(React.Fragment,null,
+      overview.stateError && h('div',{style:S.err,role:'alert'},overview.stateError),
+      state ? h(Status,{state}) : overview.connection==='loading' && '正在读取状态…',
+      initial && renderChatArchive()),
     autonomy: () => h(Activity, {jget, jpost}),
     logs: () => h(RuntimeLogs, {jget}),
-    dir: renderDir,
+    dir: () => h(React.Fragment,null,overview.directoryError,
+      overview.info ? renderDir() : !overview.directoryError && '正在读取目录…'),
     tuning: renderTuning,
     inject: renderInject,
   };
   return h(React.Fragment,null,
     h(Header,{connection:overview.connection,refresh:load,settings:()=>setTab('tuning'),busy:allBusy}),
-    h(Binding, {initial, jget, jpost, busy:allBusy, setBusy, setErr, flash, invalidateInjection,
-      onBindingSnapshot:(next)=>{onBindingSnapshot(next);onChatBindingSnapshot(next);}}),
+    initial ? h(Binding, {initial, jget, jpost, busy:allBusy, setBusy, setErr, flash, invalidateInjection,
+      onBindingSnapshot:updateBinding})
+      : h('div',{style:S.card},h('h3',{style:S.h3},'会话绑定'),
+        bindingError?h('div',{style:S.err},bindingError,h('button',{style:S.btn,onClick:retry},'重试')):'正在读取 DSH 会话…'),
     h('nav',{className:'dfy-tabs','aria-label':'记忆插件'},
       TABS.map(([k,label],i)=>h('button',{
         key:k,type:'button','aria-pressed':tab===k,onClick:()=>setTab(k),

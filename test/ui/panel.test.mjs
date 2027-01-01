@@ -16,7 +16,7 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
     window.calls=[];
-    let first=true;
+    let first=true, firstDirectory=true;
     Object.defineProperty(window,'fetch',{set(fn){
       this.mock=async(url,opts)=>{
         if(opts.headers['x-dfy-panel']!=='settings'||opts.redirect!=='error')throw Error('Bad panel headers');
@@ -26,6 +26,10 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
           first=false;
           await new Promise(resolve=>window.release=resolve);
           return Response.json({error:'模拟故障'},{status:503});
+        }
+        if(path==='paths' && firstDirectory){
+          firstDirectory=false;
+          return Response.json({error:'模拟目录故障'},{status:503});
         }
         if(opts.method==='POST'){
           if(opts.headers['content-type']!=='application/json')throw Error('Bad media type');
@@ -46,10 +50,12 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   const click=name=>button(name).click();
   await page.goto(server.origin);
   await see('正在读取 DSH 会话');
+  await see('此刻的感受与精力');
+  assert.deepEqual(await page.evaluate(()=>window.calls.map(c=>c[1])),['binding','state']);
   await page.evaluate(()=>window.release());
   await see('HTTP 503：模拟故障');
   await click('重试');
-  await see('此刻的感受与精力');
+  await button('刷新会话').waitFor();
   const diary=page.locator('.dfy-stat').filter({hasText:'今天日记'});
   await diary.getByText('还没写').waitFor();
   fs.mkdirSync('artifacts/ui',{recursive:true});
@@ -74,6 +80,8 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
     await page.screenshot({path:'artifacts/ui/status-'+width+'.png',fullPage:true});
   }
   await click('数据目录');
+  await see('HTTP 503：模拟目录故障');
+  await click('重试');
   const dir=page.getByPlaceholder('D:\\Preview');
   await dir.fill('D:\\Draft');
   await page.emulateMedia({colorScheme:'dark'});
@@ -172,7 +180,7 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
     ['POST','autonomy/entry',{id:'note'}],
   ]);
   assert.deepEqual(calls.filter(([m])=>m==='GET').map(x=>x[1]),[
-    'binding','binding','state','paths','paths?probe=D%3A%5CDraft','self-inject','tuning','logs','autonomy/status','autonomy/status'
+    'binding','state','binding','paths','paths','paths?probe=D%3A%5CDraft','self-inject','tuning','logs','autonomy/status','autonomy/status'
   ]);
   assert.deepEqual(errors,[]);
 });

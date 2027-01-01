@@ -167,7 +167,7 @@ try{
     await page.getByPlaceholder('卡名').fill('演示卡');
     await page.getByPlaceholder('章节名').fill('自我描述');
     await page.getByPlaceholder('正文（无需标题）').fill('虚构段落');
-    await page.getByLabel('允许圆子修改').check();
+    await page.getByLabel('允许大肥鱼修改').check();
     await button('确认创建并选用').click();
     await page.getByText('虚构段落',{exact:true}).waitFor();
     const injectRole=page.getByLabel('角色卡注入',{exact:true});
@@ -186,20 +186,24 @@ try{
     await page.getByPlaceholder('正文（无需标题）').fill('修订示例');
     await button('保存修订').click();
     await page.getByText('修订示例',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'版本历史'}).click();
     await page.getByRole('button',{name:'对比',exact:true}).last().click();
     await button('仅恢复该节正文').click();
+    await page.getByRole('tab',{name:'人格与设定'}).click();
     await page.getByText('虚构段落',{exact:true}).waitFor();
     await button('暂停自主修改').click();
     await button('恢复自主修改').waitFor();
     assert.equal(personalFixture.role.tool({action:'read'}).paused,true);
     personalFixture.works.saveText({title:'虚构便条',text:'示例内容',project:'演示'});
     await button('数据目录').click();
+    // 前面的角色卡操作已经创建 persona，预览不得新增个人档案。
+    const notesBefore=personalFixture.personal.list({category:'notes'}).items;
     await button('从作品库导入').click();
     await page.getByLabel('演示/虚构便条.md').check();
     await page.getByLabel('目标分类').selectOption('notes');
     await button('预览导入').click();
     await button('确认复制 1 项').waitFor();
-    assert.equal(fs.existsSync(path.join(cfg.dataRoot,'persona')),false);
+    assert.deepEqual(personalFixture.personal.list({category:'notes'}).items,notesBefore);
     await button('确认复制 1 项').click();
     await page.getByText('已保存 1',{exact:true}).waitFor();
     await button('完成').click();
@@ -215,8 +219,10 @@ try{
     assert.ok(personalFixture.role.tool({action:'publish',...args,proof}).ok);
     await button('重新读取').click();
     await page.getByText('自述卡「虚构自述 v1」',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'版本历史'}).click();
     await page.getByRole('button',{name:'对比',exact:true}).last().click();
     await button('恢复该节正文与关联').click();
+    await page.getByRole('tab',{name:'人格与设定'}).click();
     await page.getByText('虚构段落',{exact:true}).waitFor();
     assert.equal(personalFixture.role.tool({action:'read'}).card.sections[0].published,undefined);
     await button('运行日志').click();

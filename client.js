@@ -325,29 +325,48 @@ var settings = (() => {
   var selectInput = { ...S.input, flex: "0 1 210px", width: 210 };
 
   // ui/use-overview.js
-  function useOverview({ jget, setErr }) {
+  function useOverview({ tab, jget }) {
     const [state, setState] = React.useState(null);
     const [info, setInfo] = React.useState(null);
     const [draft, setDraft] = React.useState("");
     const [connection, setConnection] = React.useState("loading");
-    const load = React.useCallback(async () => {
-      setConnection("loading");
-      setErr("");
+    const [stateError, setStateError] = React.useState("");
+    const [pathError, setPathError] = React.useState("");
+    const pending = React.useRef(false);
+    const loadPaths = React.useCallback(async () => {
+      if (pending.current) return;
+      pending.current = true;
+      setPathError("");
       try {
-        const [s, pi] = await Promise.all([jget("/state"), jget("/paths")]);
-        setConnection("ready");
-        setState(s);
+        const pi = await jget("/paths");
         setInfo(pi);
         setDraft((prev) => prev || pi?.dataRoot || "");
       } catch (e) {
-        setConnection("error");
-        setErr(String(e?.message ?? e));
+        setPathError(String(e?.message ?? e));
+      } finally {
+        pending.current = false;
       }
-    }, [jget, setErr]);
+    }, [jget]);
     React.useEffect(() => {
-      load();
-    }, [load]);
-    return { connection, state, setState, info, setInfo, draft, setDraft, load };
+      if (tab === "dir" && !info && !pathError) void loadPaths();
+    }, [tab, info, pathError, loadPaths]);
+    const loadState = React.useCallback(async () => {
+      setConnection("loading");
+      setStateError("");
+      try {
+        setState(await jget("/state"));
+        setConnection("ready");
+      } catch (e) {
+        setConnection("error");
+        setStateError(String(e?.message ?? e));
+      }
+    }, [jget]);
+    React.useEffect(() => {
+      void loadState();
+    }, [loadState]);
+    const load = () => Promise.all([loadState(), (info || tab === "dir") && loadPaths()]);
+    const directoryError = pathError ? h("div", { role: "alert" }, pathError, h("button", { onClick: loadPaths }, "重试")) : null;
+    return { stateError, directoryError, connection, state, setState, info, setInfo, draft, setDraft, load };
   }
 
   // ui/components/notices.js
@@ -365,7 +384,7 @@ var settings = (() => {
     const [choosing, setChoosing] = React.useState(false);
     const [removing, setRemoving] = React.useState(false);
     const [query, setQuery] = React.useState("");
-    const visible = binding.sessions.filter((s) => (s.title + " " + s.id).toLowerCase().includes(query.trim().toLowerCase()));
+    const visible = choosing ? binding.sessions.filter((s) => (s.title + " " + s.id).toLowerCase().includes(query.trim().toLowerCase())) : [];
     const selected = visible.find((s) => s.id === sessionId && s.id !== binding.id);
     const active = binding.sessions.find((s) => s.id === binding.id);
     const linked = !!binding.bridgeId && binding.bridgeId === binding.id;
@@ -1143,7 +1162,7 @@ var settings = (() => {
   );
 
   // ui/pages/status.js
-  function Status({ state, chatArchive = null }) {
+  function Status({ state }) {
     const mem = state?.memory || {};
     const mood = state?.mood;
     const diary = state?.diary || {};
@@ -1234,8 +1253,7 @@ var settings = (() => {
           value: mail?.total,
           hint: mail ? `未读 ${mail.unread}` : ""
         })
-      ),
-      chatArchive
+      )
     );
   }
 
@@ -3141,28 +3159,13 @@ var settings = (() => {
       h(
         "div",
         { className: "dfy-service" },
-        h("span", { role: "status", title: "插件状态与目录接口", "data-state": connection }, status[connection])
+        h("span", { role: "status", title: "插件状态接口", "data-state": connection }, status[connection])
       ),
       h("button", { type: "button", style: S.btn, title: "记忆参数", "aria-label": "打开记忆设置", onClick: settings }, icon("Settings")),
-      h("button", { type: "button", style: S.btn, title: "刷新状态与目录", "aria-label": "刷新", disabled: busy || connection === "loading", onClick: refresh }, icon("RefreshCw"))
+      h("button", { type: "button", style: S.btn, title: "刷新状态和已加载的目录", "aria-label": "刷新", disabled: busy || connection === "loading", onClick: refresh }, icon("RefreshCw"))
     );
   }
   var api = settingsApi();
-  function Panel() {
-    const [initial, setInitial] = React.useState(null);
-    const [error, setError] = React.useState("");
-    const load = () => api.jget("/binding").then(setInitial).catch((e) => setError(e.message));
-    React.useEffect(() => {
-      load();
-    }, []);
-    if (initial) return h(Settings, { ...api, initial });
-    return h(
-      "div",
-      { style: S.card },
-      h("h3", { style: S.h3 }, "会话绑定"),
-      error ? h("div", { style: S.err }, error, h("button", { style: S.btn, onClick: load }, "重试")) : "正在读取 DSH 会话…"
-    );
-  }
   function renderPanel() {
     return h("div", { className: "dfy-light" }, h("style", null, `/* Keep Tailwind utilities local to the host settings slot. */
 .dfy-light { margin-left:auto; margin-right:auto; width:100%; font-size:13px; line-height:1.25rem; color:var(--dfy-text);
@@ -3302,9 +3305,26 @@ var settings = (() => {
   .dfy-light .dfy-mood { grid-template-columns:1fr; }
   .dfy-light .dfy-stat { padding:10px !important; }
 }
-`), h("div", { className: "dfy-shell" }, h(Panel)));
+`), h("div", { className: "dfy-shell" }, h(Settings, api)));
   }
-  function Settings({ jget, jpost, initial }) {
+  function Settings({ jget, jpost }) {
+    const [initial, setInitial] = React.useState(null);
+    const [bindingError, setBindingError] = React.useState("");
+    const [attempt, retry] = React.useReducer((n) => n + 1, 0);
+    React.useEffect(() => {
+      let active = true;
+      setBindingError("");
+      jget("/binding").then((next) => {
+        if (!active) return;
+        setInitial(next);
+        updateBinding(next);
+      }).catch((e) => {
+        if (active) setBindingError(e.message);
+      });
+      return () => {
+        active = false;
+      };
+    }, [jget, attempt]);
     const [tab, setTab] = React.useState("status");
     const [err, setErr] = React.useState("");
     const [msg, setMsg] = React.useState("");
@@ -3323,12 +3343,27 @@ var settings = (() => {
     const { renderInject, invalidateInjection } = useInjection(shared);
     const { renderRoles, onBindingSnapshot } = useRoles({ ...shared, initial, busy: allBusy, setBusy: setRolesBusy });
     const { renderChatArchive, onBindingSnapshot: onChatBindingSnapshot } = useChatArchive({ initial, jget, jpost });
+    function updateBinding(next) {
+      onBindingSnapshot(next);
+      onChatBindingSnapshot(next);
+    }
     const pages = {
-      roles: renderRoles,
-      status: () => h(Status, { state, chatArchive: renderChatArchive() }),
+      roles: initial ? renderRoles : () => null,
+      status: () => h(
+        React.Fragment,
+        null,
+        overview.stateError && h("div", { style: S.err, role: "alert" }, overview.stateError),
+        state ? h(Status, { state }) : overview.connection === "loading" && "正在读取状态…",
+        initial && renderChatArchive()
+      ),
       autonomy: () => h(Activity, { jget, jpost }),
       logs: () => h(RuntimeLogs, { jget }),
-      dir: renderDir,
+      dir: () => h(
+        React.Fragment,
+        null,
+        overview.directoryError,
+        overview.info ? renderDir() : !overview.directoryError && "正在读取目录…"
+      ),
       tuning: renderTuning,
       inject: renderInject
     };
@@ -3336,7 +3371,7 @@ var settings = (() => {
       React.Fragment,
       null,
       h(Header, { connection: overview.connection, refresh: load, settings: () => setTab("tuning"), busy: allBusy }),
-      h(Binding, {
+      initial ? h(Binding, {
         initial,
         jget,
         jpost,
@@ -3345,11 +3380,13 @@ var settings = (() => {
         setErr,
         flash,
         invalidateInjection,
-        onBindingSnapshot: (next) => {
-          onBindingSnapshot(next);
-          onChatBindingSnapshot(next);
-        }
-      }),
+        onBindingSnapshot: updateBinding
+      }) : h(
+        "div",
+        { style: S.card },
+        h("h3", { style: S.h3 }, "会话绑定"),
+        bindingError ? h("div", { style: S.err }, bindingError, h("button", { style: S.btn, onClick: retry }, "重试")) : "正在读取 DSH 会话…"
+      ),
       h(
         "nav",
         { className: "dfy-tabs", "aria-label": "记忆插件" },

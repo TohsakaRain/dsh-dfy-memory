@@ -8,7 +8,7 @@ export function Binding({initial, jget, jpost, busy, setBusy, setErr, flash, inv
   const [choosing,setChoosing]=React.useState(false);
   const [removing,setRemoving]=React.useState(false);
   const [query,setQuery]=React.useState('');
-  const visible=binding.sessions.filter(s=>(s.title+' '+s.id).toLowerCase().includes(query.trim().toLowerCase()));
+  const visible=choosing ? binding.sessions.filter(s=>(s.title+' '+s.id).toLowerCase().includes(query.trim().toLowerCase())) : [];
   const selected=visible.find(s=>s.id===sessionId && s.id!==binding.id);
   const active=binding.sessions.find(s=>s.id===binding.id);
   const linked=!!binding.bridgeId && binding.bridgeId===binding.id;
