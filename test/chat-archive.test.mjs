@@ -634,6 +634,8 @@ test('handoff at 19:00 keeps the whole day once, survives restart and isolates r
   const {f,db,setNow,open,archive,midnight,writeLog,at,file,day,previous}=transitionFixture(t);
   const original=fs.readFileSync(file,'utf8');
   assert.equal(archive.tick().reason,'incomplete');
+  const missing={day:'2026-12-29',text:'older transcript',format:'txt'};
+  assert.equal(archive.importDay(missing,true).error,'handoff-pending');
   assert.equal(archive.rawText(previous),'old archive line');
   assert.equal(archive.windowGet(previous).text,'old summary');
   assert.equal(archive.commitSummary({day:previous,by:'agent',text:'change'}).error,'legacy-read-only');
@@ -652,6 +654,11 @@ test('handoff at 19:00 keeps the whole day once, survives restart and isolates r
   current.tick();
   const restored=open();
   assert.deepEqual(restored.listDays().map(x=>x.day),[previous,day]);
+  assert.equal(restored.importDay({...missing,day:previous},true).error,'conflict');
+  assert.equal(restored.importDay({...missing,day},true).error,'invalid-day');
+  assert.equal(restored.importDay(missing,true).status,'imported');
+  assert.equal(open().rawText(missing.day),missing.text);
+  assert.equal(restored.rawText(previous),'old archive line');
   assert.deepEqual(restored.pendingDaysAll(),[]);
   assert.equal(restored.summaryComplete(day),true);
   assert.equal(fs.readFileSync(file,'utf8'),original);
@@ -774,4 +781,60 @@ test('handoff preserves deletion across restart and never restores the old trans
   assert.equal(restarted.rawText(day),null);
   assert.equal(restarted.windowGet(day),null);
   assert.deepEqual(restarted.pendingDaysAll(),[]);
+});
+
+test('model imports complete TXT and Markdown days into scoped SQLite without replaying events',async t=>{
+  const f=fixture(t), db=f.open(), view=f.days();
+  const archive=f.archive(view)(), tools={};
+  const facade=createMemoryFacade(f.paths,{binding:f.binding,chatJournal:true,chatArchive:archive});
+  registerTools({tools:{register:spec=>{tools[spec.name]=spec;}}},facade);
+  const run=tools.dfy_context_import.execute;
+  const day='2020-03-01', text='10:01 A: paper crane\r\n'.repeat(2);
+  const input={action:'preview',day,format:'txt',text};
+  try{
+    const first=await run(input);
+    assert.equal(first.status,'preview');
+    assert.equal(archive.rawText(day),null);
+    const extra='10:02 B: 好的🌸';
+    const next=await run({action:'append',token:first.token,text:extra});
+    assert.equal((await run({action:'commit',token:first.token})).error,'stale');
+    assert.equal((await run({action:'commit',token:next.token})).status,'imported');
+    assert.equal(archive.rawText(day),text+extra);
+    assert.equal((await run({...input,text:text+extra})).status,'duplicate');
+    assert.equal((await run(input)).error,'conflict');
+    assert.equal((await run({...input,day:'2020-02-31'})).error,'invalid-day');
+    assert.equal((await run({...input,day:dayOf(Date.now())})).error,'invalid-day');
+    assert.equal((await run({...input,text:'x'.repeat(1048577)})).error,'too-large');
+    const md={...input,day:'2020-02-29',format:'md',text:'# 2020-02-29\n\n**A** 你好'};
+    const cancel=await run(md);
+    await run({action:'cancel',token:cancel.token});
+    assert.equal((await run({action:'commit',token:cancel.token})).error,'stale');
+    const preview=await run(md);
+    assert.equal((await run({action:'commit',token:preview.token})).status,'imported');
+    assert.deepEqual(archive.listDays().map(r=>r.day),[md.day,day]);
+    assert.deepEqual(view.listAllDays(),[]);
+    assert.match((await tools.dfy_context_search.execute({source:'raw',query:'crane'})).message,/paper crane/);
+    const summary={day,text:'折纸鹤'};
+    assert.match((await tools.dfy_context_summarize.execute(summary)).message,/先读/);
+    assert.match((await tools.dfy_context_raw.execute({day})).message,/paper crane/);
+    await tools.dfy_context_summarize.execute(summary);
+    assert.equal(archive.summaryComplete(day),true);
+    assert.match((await tools.dfy_context_search.execute({source:'summary',query:'折纸鹤'})).message,/折纸鹤/);
+    const other=f.days();
+    try{
+      const restored=f.archive(other)();
+      assert.equal(restored.rawText(md.day),md.text);
+      assert.equal(restored.windowText(day),summary.text);
+      db.removeDay(day);
+      assert.equal(restored.rawText(day),null);
+      assert.equal(restored.windowText(day),'');
+      assert.equal((await run(input)).error,'conflict');
+    }finally{other.close();}
+    const readonly=registerTools({tools:{register(){}}},facade,undefined,{readOnlyTools:true});
+    assert.ok(!readonly.includes('dfy_context_import'));
+    const staged=await run({...input,day:'2020-01-01'});
+    f.binding.change('other',f.binding.read().revision);
+    assert.equal((await run({action:'commit',token:staged.token})).ok,false);
+    assert.equal(archive.rawText(md.day),null);
+  }finally{view.close();db.close();}
 });
