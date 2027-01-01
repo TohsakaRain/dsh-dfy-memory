@@ -1,6 +1,6 @@
 {
   "name": "dsh-dfy-memory",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "DSH 插件，按会话提供长期记忆、聊天原文归档、人格卡、独处、状态总览与设置页",
   "type": "module",
   "main": "index.js",
