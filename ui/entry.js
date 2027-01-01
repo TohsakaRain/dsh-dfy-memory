@@ -27,7 +27,7 @@ if (typeof window === 'undefined' || !window.__ModuleLoader__?.load) {
             return;
           }
           slots.inject('settings.section', () => slots.register(
-            { name: 'settings.section', id: 'dfy-memory', order: 45, label: '大肥鱼记忆' },
+            { name: 'settings.section', id: 'dfy-memory', order: 45, label: panel.settingsLabel },
             () => panel.renderPanel(),
           ));
         } catch (e) {

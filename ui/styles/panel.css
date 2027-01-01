@@ -59,7 +59,6 @@
 .dfy-light summary:hover { color:var(--dfy-heading); }
 .dfy-light header { @apply flex items-center gap-2 px-5 py-4 flex-wrap; border-bottom:1px solid var(--dfy-border); }
 .dfy-light header h2 { @apply m-0 text-[15px] font-semibold; color:var(--dfy-heading); }
-.dfy-light .dfy-logo { @apply grid place-items-center rounded-lg w-7 h-7; background-color:var(--dfy-text); color:var(--dfy-surface); }
 .dfy-light .dfy-version,.dfy-light .dfy-badge {
   @apply text-[11px] px-1.5 rounded-md; background-color:var(--dfy-subtle); color:var(--dfy-muted);
 }

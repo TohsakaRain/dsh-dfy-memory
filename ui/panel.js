@@ -1,5 +1,7 @@
 import { React, h } from './react.js';
 export { observeChat } from './chat-observer.js';
+import { fishMark } from './components/fish-mark.js';
+export { settingsLabel } from './components/fish-mark.js';
 import { icon } from './components/icon.js';
 import { S } from './styles/theme.js';
 import { settingsApi } from './api/settings.js';
@@ -30,7 +32,7 @@ const symbols = ['Activity','Moon','Folder','SlidersHorizontal','LogIn','Termina
 function Header({connection, refresh, settings, busy}) {
   const status = {ready:'已连接',loading:'读取中',error:'读取失败'};
   return h('header',null,
-    h('span',{className:'dfy-logo'},icon('Fish')),
+    fishMark(30),
     h('h2',null,'大肥鱼记忆'),
     h('code',{className:'dfy-version'},'v'+DFY_VERSION),
     h('div',{className:'dfy-service'},

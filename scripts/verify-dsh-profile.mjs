@@ -227,7 +227,12 @@ try{
       await page.waitForTimeout(600);
       await page.keyboard.press('Control+Alt+Comma');
     }
+    const navFish=page.locator('nav button .dfy-nav-label .dfy-fish');
+    await navFish.waitFor();
+    assert.equal(await navFish.evaluate(el=>el.getBoundingClientRect().width),16);
+    assert.equal(await navFish.evaluate(el=>getComputedStyle(el.closest('button').firstElementChild).display),'none');
     await text('大肥鱼记忆').click();
+    await page.locator('.dfy-light header .dfy-fish').waitFor();
     await text('此刻的感受与精力').waitFor();
     assert.equal(await page.locator('input[type=password]').count(),0);
     if(personal){
