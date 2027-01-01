@@ -72,8 +72,10 @@ async function open(t,settings){
 test('M10 C31 archive card keeps mode and grace drafts across navigation without saving on browse',async t=>{
   const {page,errors}=await open(t,{version:'v1',readOnly:false,mode:'A',graceDays:2,eligibleFrom:null,
     health:{capture:'on',maintenance:'plugin-dsh',lastDay:'2031-05-04',pending:2,queue:0,
+      handoff:{day:'2031-05-04',phase:'verified'},
       queueAt:1700000000000,issue:null}});
   assert.match(await page.locator('body').innerText(),/A · 角色按需手写/);
+  assert.match(await archiveText(page),/旧档切换\s*2031-05-04 · 已核对/);
   assert.match(await archiveText(page),/最近归档\s*2031-05-04/);
   await page.getByLabel(/B · 插件后台独立请求/).check();
   await page.getByLabel(/我确认选择后台整理/).check();

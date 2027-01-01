@@ -2976,6 +2976,7 @@ var settings = (() => {
     }
     const archive = {
       bound: !!bindingRef.current?.bound,
+      revision: bindingRef.current?.revision,
       snapshot,
       draft,
       loading,
@@ -3031,7 +3032,10 @@ var settings = (() => {
     const graceValid = Number.isInteger(grace) && grace >= 1 && grace <= 30;
     const needConfirm = draft.mode !== "A" && draft.confirmCost !== true;
     const disabled = readOnly || saving;
+    const phase = { preparing: "准备旧档备份", waiting: "等待跨日对账", verified: "已核对", blocked: "暂停，需核对旧档和采集记录" };
     const rows = [
+      ["绑定版本", String(archive.revision ?? "未知")],
+      ...health.handoff ? [["旧档切换", [health.handoff.day, phase[health.handoff.phase] ?? "未知"].filter(Boolean).join(" · ")]] : [],
       ["采集", CAPTURE[health.capture] ?? "未知"],
       ["维护方", MAINT[health.maintenance] ?? (unknown(health.maintenance) ? "未知" : String(health.maintenance))],
       ["最近归档", health.lastDay ? String(health.lastDay) : health.capture === "off" ? "未开启" : "暂无"],
@@ -3055,7 +3059,7 @@ var settings = (() => {
           onClick: archive.refresh
         }, loading ? "刷新中…" : "刷新状态")
       ),
-      h("p", { style: S.meta }, "原文由当前绑定范围保存，已有旧档不会被新模式混用。模式与费用只在下面明确保存后生效。"),
+      h("p", { style: S.meta }, "原文由当前绑定范围保存，仅在明确授权切换后提供旧档只读查询。模式与费用只在下面明确保存后生效。"),
       readOnly && h("div", { style: S.warn }, "只读模式：可查看，不能修改归档设置。"),
       h("div", { style: S.kv }, ...rows.flatMap(([label, value]) => [
         h("span", { key: label + "-k", style: S.kt }, label),

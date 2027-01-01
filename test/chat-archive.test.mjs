@@ -1,3 +1,5 @@
+import zlib from 'node:zlib';
+import {renderChatDay} from '../lib/daily-archive.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -579,4 +581,197 @@ test('M10 C18 one tick holds the lock, pauses/owner gating stops writes, revocat
   assert.equal(archive.tick(now).reason,'paused');
   assert.deepEqual(view.listDirty(8),[]);
   view.close();db.close();archive.pause(true);
+});
+
+function transitionFixture(t,{formal=false,qq=false}={}){
+  const at=hour=>local('2026-12-31T'+hour+':00:00');
+  const day='2026-12-31';
+  const handles=[];
+  t.after(()=>{for(const handle of handles)handle.close();});
+  const f=fixture(t,{boundAt:at('00')});
+  let now=at('19');
+  const clock=()=>now;
+  const plan={day,revision:f.binding.read().revision};
+  const db=f.open({chatHandoff:plan,clock});
+  handles.push(db);
+  f.events.push({type:'turn/start',time:at('10'),seq:0,data:{turn:0}},
+    {type:'user/message',seq:1,time:at('10'),data:{id:'old',source:{kind:'user',rpcId:'legacy'},content:[{type:'text',text:'morning'}]}},
+    {type:'turn/end',seq:2,time:at('10'),data:{turn:0,reason:{kind:'completed'}}});
+  const sessionRoot=path.join(f.dir,'sessions');
+  const sessionDir=path.join(sessionRoot,'workspace','chat');
+  fs.mkdirSync(sessionDir,{recursive:true});
+  const wake=(id,text)=>'【本次消息快照】'+JSON.stringify({messages:[{messageId:id,text,isOwner:true}]})+'\n以上消息';
+  if(qq)f.events[1].data.content[0].text=wake('old','morning');
+  const writeLog=()=>{
+    fs.writeFileSync(path.join(sessionDir,'session.v4.jsonl.zstd'),
+      zlib.zstdCompressSync(f.events.map(x=>JSON.stringify(x)).join('\n')));
+  };
+  const raw=path.join(f.dir,'archive','chat-logs');
+  const ctx=path.join(f.dir,'context','2026-12');
+  fs.mkdirSync(raw,{recursive:true});
+  fs.mkdirSync(ctx,{recursive:true});
+  const previous='2026-12-30';
+  fs.writeFileSync(path.join(ctx,'..','month-2026-12.s.md'),'old month digest');
+  fs.writeFileSync(path.join(ctx,'..','week-2026-W53.s.md'),'old week digest');
+  fs.writeFileSync(path.join(raw,previous+'.md'),'old archive line');
+  fs.writeFileSync(path.join(ctx,previous+'.s.md'),'<!-- dfy-window: v1 day='+previous+' kind=summary by=agent -->\nold summary');
+  const prefix=renderChatDay(day,[{ts:at('10'),who:'me',text:'morning',native:!qq}]);
+  const file=path.join(raw,day+'.md');
+  fs.writeFileSync(file,prefix+(formal?'':'<!-- dfy-archive: partial -->\n'));
+  if(formal)fs.writeFileSync(path.join(ctx,day+'.s.md'),'<!-- dfy-window: v1 day='+day+' kind=summary by=agent -->\nexisting');
+  const open=plan=>{
+    const days=openChatDays({file:f.file,binding:f.binding,clock});
+    handles.push(days);
+    return createChatArchive({days,paths:f.paths,binding:f.binding,clock,sessionRoot,
+    tuning:()=>({maintenanceMode:qq?'plugin-qq':'plugin-dsh'}),chatHandoff:plan});
+  };
+  const archive=open(plan);
+  const midnight=()=>{now=local('2027-01-01T00:02:00');};
+  return {f,db,clock,wake,setNow:value=>{now=value;},open,plan,archive,midnight,writeLog,at,file,day,previous};
+}
+
+test('handoff at 19:00 keeps the whole day once, survives restart and isolates read-only history',async t=>{
+  const {f,db,setNow,open,archive,midnight,writeLog,at,file,day,previous}=transitionFixture(t);
+  const original=fs.readFileSync(file,'utf8');
+  assert.equal(archive.tick().reason,'incomplete');
+  assert.equal(archive.rawText(previous),'old archive line');
+  assert.equal(archive.windowGet(previous).text,'old summary');
+  assert.equal(archive.commitSummary({day:previous,by:'agent',text:'change'}).error,'legacy-read-only');
+  assert.deepEqual(archive.pendingDaysAll(),[]);
+  addTurn(f,db,'a','evening',at('20'));
+  addTurn(f,db,'b','evening',at('21'));
+  db.flush();
+  writeLog();
+  midnight();
+  const current=open();
+  assert.equal(current.tick().ok,true);
+  const read=current.readDay(day);
+  assert.deepEqual(read.rows.map(r=>r.text),['morning','evening','reply:evening','evening','reply:evening']);
+  assert.deepEqual(current.pendingDaysAll(),[day]);
+  assert.equal(current.commitSummary({day,by:'agent',fingerprint:read.fingerprint,text:'one summary'}).error,undefined);
+  current.tick();
+  const restored=open();
+  assert.deepEqual(restored.listDays().map(x=>x.day),[previous,day]);
+  assert.deepEqual(restored.pendingDaysAll(),[]);
+  assert.equal(restored.summaryComplete(day),true);
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+  const facade=createMemoryFacade(f.paths,{binding:f.binding,chatJournal:true,chatArchive:restored});
+  const tools={};
+  registerTools({tools:{register:spec=>{tools[spec.name]=spec;}}},facade);
+  for(const scope of ['week','month']){
+    const result=await tools.dfy_context_digest.execute({scope,anchor:previous,text:'overwrite'});
+    assert.ok(result.message.includes('old '+scope+' digest'),result.message);
+  }
+  for(const source of ['summary','raw']){
+    const result=await tools.dfy_context_search.execute({source,query:'old'});
+    assert.match(result.message,/2026-12-30/);
+  }
+  addTurn(f,db,'new','next day',local('2027-01-01T09:00:00'));
+  db.flush();
+  setNow(local('2027-01-02T01:00:00'));
+  assert.equal(restored.tick().ok,true);
+  assert.deepEqual(restored.readDay('2027-01-01').rows.map(r=>r.text),['next day','reply:next day']);
+  assert.deepEqual(restored.pendingDaysAll(),['2027-01-01']);
+  addTurn(f,db,'late','late',at('23'));
+  db.flush();
+  assert.equal(restored.readDay(day).error,'conflict');
+  assert.equal(restored.tick().reason,'conflict');
+  assert.equal(restored.windowGet(day),null);
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+  f.binding.change('other',f.binding.read().revision);
+  assert.equal(restored.rawText(previous),null);
+  assert.deepEqual(restored.listDays(),[]);
+});
+
+test('handoff retains a verified formal summary and never schedules another',t=>{
+  const {db,archive,midnight,writeLog,day}=transitionFixture(t,{formal:true});
+  db.flush();
+  archive.tick();
+  writeLog();
+  midnight();
+  assert.equal(archive.tick().ok,true);
+  assert.equal(archive.windowGet(day)?.text,'existing');
+  assert.equal(archive.summaryComplete(day),true);
+  assert.deepEqual(archive.pendingDaysAll(),[]);
+  assert.equal(archive.commitSummary({day,by:'agent',text:'replacement'}).error,'legacy-read-only');
+});
+
+test('handoff fails closed on mismatched copies, missing logs and unconfirmed journal coverage',t=>{
+  const {f,db,archive,midnight,writeLog,at,file,day,previous}=transitionFixture(t);
+  const duplicate=path.join(path.dirname(file),'2026-12',previous+'.md');
+  fs.mkdirSync(path.dirname(duplicate));
+  fs.writeFileSync(duplicate,'different');
+  assert.equal(archive.tick().reason,'conflict');
+  assert.equal(archive.rawText(previous),null);
+  fs.unlinkSync(duplicate);
+  assert.equal(archive.tick().reason,'incomplete');
+  addTurn(f,db,'x','evening',at('20'));
+  db.flush();
+  midnight();
+  assert.equal(archive.tick().reason,'conflict');
+  writeLog();
+  addTurn(f,db,'y','unmatched',at('21'));
+  db.flush();
+  assert.equal(archive.tick().reason,'conflict');
+  assert.equal(archive.rawText(day),null);
+  assert.deepEqual(archive.pendingDaysAll(),[]);
+  writeLog();
+  assert.equal(archive.tick().ok,true);
+  assert.equal(archive.readDay(day).rows.length,5);
+});
+
+test('handoff QQ waits for a drained live queue, verifies message identities and handles replay once',t=>{
+  const {f,db,clock,archive,midnight,writeLog,at,day,wake}=transitionFixture(t,{qq:true});
+  assert.equal(archive.tick().reason,'incomplete');
+  const {grant}=f.binding.read();
+  const incoming={id:'same',platform:'same',direction:'in',ts:at('20'),precision:'local-ms',text:'evening',refs:[],status:'received'};
+  const outgoing={id:'sent',platform:'sent',direction:'out',ts:at('21'),precision:'local-ms',text:'reply',refs:[],status:'sent'};
+  assert.deepEqual(db.receive({grant,events:[incoming,outgoing,incoming]}),['inserted','inserted','duplicate']);
+  f.events.push({type:'user/message',seq:3,time:at('20'),data:{content:[{type:'text',text:wake('same','evening')}]}},
+    {type:'tool/call',seq:4,time:at('21'),data:{name:'qq_send_message',callId:'send',arguments:'{"message":"reply"}'}});
+  db.flush();
+  writeLog();
+  midnight();
+  archive.acceptQQSignal({at:clock(),pending:1,gap:false});
+  assert.equal(archive.tick().ok,false);
+  assert.equal(archive.rawText(day),null);
+  archive.acceptQQSignal({at:clock(),pending:0,gap:false});
+  assert.equal(archive.tick().ok,true);
+  assert.deepEqual(archive.readDay(day).rows.map(r=>r.text),['morning','evening','reply']);
+  assert.deepEqual(archive.pendingDaysAll(),[day]);
+  assert.deepEqual(db.receive({grant,events:[incoming,outgoing]}),['duplicate','duplicate']);
+  archive.tick();
+  assert.equal(archive.readDay(day).rows.length,3);
+  assert.deepEqual(archive.pendingDaysAll(),[day]);
+});
+
+test('handoff rejects the wrong revision and a legacy writer racing the checkpoint',t=>{
+  const {db,archive,plan,open,midnight,writeLog,file,previous}=transitionFixture(t);
+  const wrong=open({...plan,revision:plan.revision+1});
+  assert.equal(wrong.tick().reason,'conflict');
+  assert.equal(wrong.rawText(previous),null);
+  db.flush();
+  writeLog();
+  archive.tick();
+  fs.appendFileSync(file,'unexpected new content');
+  midnight();
+  assert.equal(archive.tick().reason,'conflict');
+  assert.equal(archive.health().handoff.phase,'blocked');
+  assert.deepEqual(archive.pendingDaysAll(),[]);
+});
+
+test('handoff preserves deletion across restart and never restores the old transition copy',t=>{
+  const {db,archive,day,open,midnight,writeLog}=transitionFixture(t);
+  db.flush();
+  writeLog();
+  archive.tick();
+  midnight();
+  assert.equal(archive.tick().ok,true);
+  assert.match(archive.rawText(day),/morning/);
+  db.removeDay(day);
+  const restarted=open();
+  assert.equal(restarted.tick().ok,true);
+  assert.equal(restarted.rawText(day),null);
+  assert.equal(restarted.windowGet(day),null);
+  assert.deepEqual(restarted.pendingDaysAll(),[]);
 });

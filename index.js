@@ -67,7 +67,7 @@ export function apply(ctx, config = {}) {
         return null;
       }
       chatDays = days;
-      chatArchive = createChatArchive({days,paths,binding,tuning:settings.tuning});
+      chatArchive = createChatArchive({days,paths,binding,tuning:settings.tuning,chatHandoff:config.chatHandoff});
       return chatArchive;
     } catch { return null; }
   };
@@ -109,7 +109,7 @@ export function apply(ctx, config = {}) {
   const archive=config.chatJournal===true && config.readOnlyTools!==true;
   if(archive)ctx.inject?.(['agents'],host=>{
     const active=listenChat({host,binding,file:path.join(paths.stateDir,'chat-journal.sqlite'),trace,
-      chatQQOwner:config.chatQQOwner});
+      chatQQOwner:config.chatQQOwner,chatHandoff:config.chatHandoff});
     listener=active;
     return ()=>{if(listener===active)listener=undefined;active.stop();};
   });
