@@ -3190,7 +3190,7 @@ var settings = (() => {
       null,
       fishMark(30),
       h("h2", null, "大肥鱼记忆"),
-      h("code", { className: "dfy-version" }, "v0.20.0"),
+      h("code", { className: "dfy-version" }, "v0.99.0"),
       h(
         "div",
         { className: "dfy-service" },

@@ -201,6 +201,9 @@ test('M10 C15 late receipt invalidates old credential and isolates stale role su
   const raw=(await tools.dfy_context_raw.execute({day,offset:0,limit:20000})).message;
   assert.match(raw,/direct question/);
   const saved=(await tools.dfy_context_summarize.execute({day,text:'旧角色纪要：尚未收到回执。'})).message;
+  while(archive.reindex()){}
+  assert.equal(archive.searchDays('raw',['receipt']).matches.size,0);
+  assert.ok(archive.searchDays('summary',['旧']).matches.has(day));
   assert.match(saved,/^压好了 ✓ /);
   assert.equal(archive.windowGet(day,'summary').by,'agent');
   // 晚到有效 QQ 回执：快照与指纹立即变化，旧原文/阅读凭据失效。
@@ -227,6 +230,10 @@ test('M10 C15 late receipt invalidates old credential and isolates stale role su
   const updated=archive.readDay(day);
   assert.equal(updated.error,undefined);
   assert.match(updated.text,/late receipt line/);
+  assert.ok(archive.searchDays('raw',['receipt']).matches.has(day));
+  while(archive.reindex()){}
+  assert.ok(archive.searchDays('raw',['receipt']).matches.has(day));
+  assert.match((await tools.dfy_context_search.execute({query:'receipt',source:'raw'})).message,/late receipt/);
   assert.equal(updated.rows.length,before.rows.length+1,'新原文只多一条');
   assert.equal(archive.windowGet(day)?.by,'auto','旧角色稿不能继续充当窗口摘要');
   const replaced=path.join(archive.ctxDir,'_replaced');
@@ -659,6 +666,10 @@ test('handoff at 19:00 keeps the whole day once, survives restart and isolates r
   assert.equal(restored.importDay(missing,true).status,'imported');
   assert.equal(open().rawText(missing.day),missing.text);
   assert.equal(restored.rawText(previous),'old archive line');
+  while(restored.reindex()){}
+  assert.ok(restored.searchDays('raw',['archive']).matches.has(previous));
+  assert.ok(restored.searchDays('summary',['s']).matches.has(previous));
+  assert.equal(restored.searchDays('raw',['absent']).matches.size,0);
   assert.deepEqual(restored.pendingDaysAll(),[]);
   assert.equal(restored.summaryComplete(day),true);
   assert.equal(fs.readFileSync(file,'utf8'),original);
@@ -837,4 +848,59 @@ test('model imports complete TXT and Markdown days into scoped SQLite without re
     assert.equal((await run({action:'commit',token:staged.token})).ok,false);
     assert.equal(archive.rawText(md.day),null);
   }finally{view.close();db.close();}
+});
+
+test('FTS5 preserves search output, indexes Chinese unigrams and pairs, and isolates deleted days',async t=>{
+  const f=fixture(t), db=f.open(), view=f.days(), a=f.archive(view)();
+  const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite');
+  const inspect=new DatabaseSync(f.file);
+  const day='2020-01-01';
+  function makeSearch(archive){
+    const facade=createMemoryFacade(f.paths,{binding:f.binding,chatJournal:true,chatArchive:archive});
+    const tools={};
+    registerTools({tools:{register:spec=>{tools[spec.name]=spec;}}},facade);
+    return tools.dfy_context_search.execute;
+  }
+  const search=makeSearch(a),scan=makeSearch({...a,searchDays:undefined});
+  try{
+    const texts=['星鲸走进玻璃温室🌧，AbC "OR" -()','鲸鱼看晚霞','星星和鲸，玻璃和温室'];
+    for(const [i,text] of texts.entries()){
+      const date='2020-01-0'+(i+1);
+      assert.equal(a.importDay({day:date,text,format:'md'},true).status,'imported');
+      a.summarize(date,'今天的行程是'+text);
+    }
+    assert.match((await search({query:'星鲸'})).message,/星鲸走进/);
+    while(a.reindex()){}
+    assert.deepEqual([...a.searchDays('raw',['星鲸']).matches],[day]);
+    assert.equal(a.searchDays('raw',['鲸']).matches.size,3);
+    assert.equal(a.searchDays('summary',['霞']).matches.size,1);
+    assert.equal(inspect.prepare('SELECT COUNT(*) n FROM chat_search_docs').get().n,6);
+    for(const source of ['raw','summary','auto']){
+      for(const query of ['星鲸','鲸','晚霞','玻璃温室','ABC','🌧','鲸 🌧','"OR" -()','不存在的词','我','温玻璃']){
+        for(const days of [0,1]){
+          const args={source,query,days};
+          assert.deepEqual(await search(args),await scan(args));
+        }
+      }
+    }
+    db.removeDay(day);
+    assert.equal(inspect.prepare('SELECT COUNT(*) n FROM chat_search_docs WHERE day=?').get(day).n,0);
+    assert.equal(a.searchDays('raw',['星鲸']).matches.size,0);
+    const newer='2020-01-04';
+    a.importDay({day:newer,format:'txt',text:'候鸟归来'},true);
+    assert.match((await search({query:'候鸟'})).message,/候鸟归来/);
+    for(let n=0;n<60 && a.searchDays('raw',['鲸']).matches.has(newer);n++)
+      await new Promise(resolve=>setTimeout(resolve,25));
+    assert.ok(!a.searchDays('raw',['鲸']).matches.has(newer));
+    const ro=openChatDays({file:f.file,binding:f.binding,readOnly:true});
+    try{
+      const readonly=f.archive(ro)();
+      assert.equal(readonly.searchDays('raw',['鲸']),null);
+      assert.equal(readonly.reindex(),0);
+    }finally{ro.close();}
+    inspect.exec('DROP TABLE chat_search');
+    assert.match((await search({query:'候鸟'})).message,/候鸟归来/);
+    f.binding.change('other',f.binding.read().revision);
+    assert.equal(a.searchDays('raw',['鲸']),null);
+  }finally{inspect.close();view.close();db.close();}
 });
