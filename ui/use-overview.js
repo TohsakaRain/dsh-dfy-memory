@@ -1,6 +1,6 @@
 import { React } from './react.js';
 
-// 状态、目录和介绍共用根目录信息。刷新时保留用户正在编辑的路径。
+// 状态和目录共用根目录信息。刷新时保留用户正在编辑的路径。
 export function useOverview({jget, setErr}) {
   const [state, setState] = React.useState(null);
   const [info, setInfo] = React.useState(null);

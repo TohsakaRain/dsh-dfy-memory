@@ -12,7 +12,7 @@ export async function bundle(){
   const from=path.join(root,'ui/styles/panel.css');
   const {css}=await postcss([tailwind({content:[{raw:'<div></div>'}],corePlugins:{preflight:false}})])
     .process(fs.readFileSync(from,'utf8').replace(/\r\n/g,'\n'),{from});
-  const icons='Fish Settings RefreshCw Link2 Plus Activity Moon Folder SlidersHorizontal LogIn Terminal Info Database BookOpen Inbox Files ListChecks ChevronRight ChevronDown'.split(' ');
+  const icons='Fish Settings RefreshCw Link2 Plus Activity Moon Folder SlidersHorizontal LogIn Terminal Database BookOpen Inbox Files ListChecks ChevronRight ChevronDown'.split(' ');
   const paths=Object.fromEntries(icons.map(name=>[name,lucide[name][2]]));
   const {version}=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
   const wrapper=fs.readFileSync(path.join(root,'ui/entry.js'),'utf8').replace(/\r\n/g,'\n');

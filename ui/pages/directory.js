@@ -226,5 +226,5 @@ export function useDirectory({jget, jpost, busy, setBusy, setErr, setMsg, flash}
         open:derived.personal && curProbe?.subdirs?.persona ? ()=>openDir(derived.personal) : null}));
   };
 
-  return {openDir, renderDir};
+  return {renderDir};
 }

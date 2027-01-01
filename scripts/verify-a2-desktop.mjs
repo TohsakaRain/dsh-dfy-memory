@@ -186,8 +186,8 @@ async function measure(page){
     const tab=name=>page.locator('.dfy-tabs').getByRole('button',{name,exact:true});
     await tab('大肥鱼状态').click();
     await page.getByText('今天日记',{exact:true}).waitFor();
-    await tab('介绍').click();
-    assert.equal(await tab('介绍').getAttribute('aria-pressed'),'true');
+    await tab('数据目录').click();
+    assert.equal(await tab('数据目录').getAttribute('aria-pressed'),'true');
     await tab('运行日志').click();
     const ms=performance.now()-start;
     console.log(active?'Busy':'Idle','3 desktop tabs ms',Math.round(ms));

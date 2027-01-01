@@ -8,7 +8,6 @@ import { notices } from './components/notices.js';
 import { Binding } from './pages/binding.js';
 import { useRoles } from './pages/roles.js';
 import { Status } from './pages/status.js';
-import { About } from './pages/about.js';
 import { RuntimeLogs } from './pages/logs.js';
 import { Activity } from './pages/autonomy/index.js';
 import { useTuning } from './pages/tuning.js';
@@ -23,11 +22,10 @@ const TABS = [
   ['tuning', '记忆参数'],
   ['inject', '注入'],
   ['logs', '运行日志'],
-  ['about', '介绍'],
   ['roles', '角色卡'],
 ];
 
-const symbols = ['Activity','Moon','Folder','SlidersHorizontal','LogIn','Terminal','Info','Folder'];
+const symbols = ['Activity','Moon','Folder','SlidersHorizontal','LogIn','Terminal','Folder'];
 
 function Header({connection, refresh, settings, busy}) {
   const status = {ready:'已连接',loading:'读取中',error:'读取失败'};
@@ -66,8 +64,8 @@ function Settings({jget,jpost,initial}) {
   // 草稿随面板保留，切换标签只改变当前渲染的页面。
   const shared = {tab, jget, jpost, setErr, setMsg, flash};
   const overview = useOverview(shared);
-  const {state, info, load} = overview;
-  const {openDir, renderDir} = useDirectory({...shared, busy:allBusy, setBusy}, overview);
+  const {state, load} = overview;
+  const {renderDir} = useDirectory({...shared, busy:allBusy, setBusy}, overview);
   const renderTuning = useTuning(shared);
   const {renderInject, invalidateInjection} = useInjection(shared);
 
@@ -81,7 +79,6 @@ function Settings({jget,jpost,initial}) {
     dir: renderDir,
     tuning: renderTuning,
     inject: renderInject,
-    about: () => h(About, {info, openDir}),
   };
   return h(React.Fragment,null,
     h(Header,{connection:overview.connection,refresh:load,settings:()=>setTab('tuning'),busy:allBusy}),

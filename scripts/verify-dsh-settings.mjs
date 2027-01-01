@@ -137,7 +137,7 @@ try{
       assert.equal(b.left-a.right,10);
       assert.equal(c.top-a.bottom,10);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-      if(width===570) assert.equal((await button('大肥鱼状态').boundingBox()).y,(await button('介绍').boundingBox()).y);
+      if(width===570) assert.equal((await button('大肥鱼状态').boundingBox()).y,(await button('角色卡').boundingBox()).y);
       if(process.env.TEST_STATUS_PREVIEW) await page.locator('#panel').screenshot({path:process.env.TEST_STATUS_PREVIEW+width+'.png'});
     }
     await page.setViewportSize({width:1000,height:820});
@@ -220,7 +220,7 @@ try{
     await page.getByText('虚构段落',{exact:true}).waitFor();
     assert.equal(personalFixture.role.tool({action:'read'}).card.sections[0].published,undefined);
     await button('运行日志').click();
-    assert.equal(await button('运行日志').evaluate(el=>el.nextElementSibling.textContent),'介绍');
+    assert.equal(await button('运行日志').evaluate(el=>el.nextElementSibling.textContent),'角色卡');
     const search=page.getByPlaceholder('按追踪 ID、接口或工具筛选');
     await search.fill('binding');
     await page.getByText(/会话绑定 · 正常/).first().waitFor();

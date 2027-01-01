@@ -14,7 +14,7 @@ try{
   browser=await chromium.launch({channel:process.env.TEST_BROWSER_CHANNEL||'msedge',headless:true});
   const scenes=[
     ['大肥鱼状态','此刻的感受与精力'],['独处与兴趣','主会话可见内容'],['数据目录','数据根目录'],
-    ['记忆参数','注入间隔'],['注入','打开自注入'],['运行日志','preview-0'],['介绍','这是什么'],
+    ['记忆参数','注入间隔'],['注入','打开自注入'],['运行日志','preview-0'],
   ];
   const differences=[];
   for(const width of [1000,390]){

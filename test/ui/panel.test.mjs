@@ -96,8 +96,7 @@ test('独立设置页保留草稿，处理首次加载失败和重复提交',asy
   const promiseMode=page.locator('.dfy-page select');
   assert.equal(await promiseMode.inputValue(),'continuous');
   await promiseMode.selectOption('keyword');
-  await click('介绍');
-  await see('这是什么');
+  assert.equal(await button('介绍').count(),0);
   await click('数据目录');
   assert.equal(await dir.inputValue(),'D:\\Draft');
   await click('注入');
