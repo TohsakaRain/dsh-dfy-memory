@@ -28,6 +28,9 @@ Thumbs.db
 tmp/
 dist/
 
+# 本地开发文档（不随仓库提交）
+docs/
+
 # 备份文件
 _backup-*
 

@@ -32,7 +32,6 @@
     "scripts/verify-personal.mjs",
     "scripts/personal-standalone-guard.mjs",
     "scripts/verify-stored-route.mjs",
-    "docs",
     "README.md",
     "LICENSE",
     "selfcheck.mjs",
