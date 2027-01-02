@@ -590,7 +590,7 @@ test('M10 C18 one tick holds the lock, pauses/owner gating stops writes, revocat
   view.close();db.close();archive.pause(true);
 });
 
-function transitionFixture(t,{formal=false,qq=false}={}){
+function transitionFixture(t,{formal=false,qq=false,mobile=false}={}){
   const at=hour=>local('2026-12-31T'+hour+':00:00');
   const day='2026-12-31';
   const handles=[];
@@ -599,7 +599,7 @@ function transitionFixture(t,{formal=false,qq=false}={}){
   let now=at('19');
   const clock=()=>now;
   const plan={day,revision:f.binding.read().revision};
-  const db=f.open({chatHandoff:plan,clock});
+  const db=f.open({chatHandoff:plan,clock,directFallback:mobile});
   handles.push(db);
   f.events.push({type:'turn/start',time:at('10'),seq:0,data:{turn:0}},
     {type:'user/message',seq:1,time:at('10'),data:{id:'old',source:{kind:'user',rpcId:'legacy'},content:[{type:'text',text:'morning'}]}},
@@ -629,7 +629,7 @@ function transitionFixture(t,{formal=false,qq=false}={}){
   const open=plan=>{
     const days=openChatDays({file:f.file,binding:f.binding,clock});
     handles.push(days);
-    return createChatArchive({days,paths:f.paths,binding:f.binding,clock,sessionRoot,
+    return createChatArchive({days,paths:f.paths,binding:f.binding,clock,sessionRoot,pureDsh:()=>mobile,
     tuning:()=>({maintenanceMode:qq?'plugin-qq':'plugin-dsh'}),chatHandoff:plan});
   };
   const archive=open(plan);
@@ -903,4 +903,291 @@ test('FTS5 preserves search output, indexes Chinese unigrams and pairs, and isol
     f.binding.change('other',f.binding.read().revision);
     assert.equal(a.searchDays('raw',['鲸']),null);
   }finally{inspect.close();view.close();db.close();}
+});
+
+function crossBoundary(f,started,offset=-3){
+  const from=f.events.length;
+  f.start();f.user('pre','before');f.answer('crossing reply');f.end();
+  f.events.slice(from).forEach((e,i)=>{e.time=started+offset+i;});
+}
+
+test('mobile handoff accepts only the proven crossing answer, even without later receipts',t=>{
+  const {f,db,archive,midnight,writeLog,at,open,day}=transitionFixture(t,{mobile:true});
+  assert.equal(archive.tick().reason,'incomplete');
+  crossBoundary(f,at('19'));
+  assert.equal(db.flush().inserted,0);
+  writeLog();midnight();
+  assert.equal(archive.tick().ok,true);
+  const restored=open();
+  assert.deepEqual(restored.readDay(day).rows.map(r=>r.text),['morning','before','crossing reply']);
+  const before=restored.rawText(day);
+  const start=f.events.length;
+  f.start();f.user('phone','ongoing');
+  f.events.slice(start).forEach((e,i)=>{e.time=local('2027-01-01T00:01:00')+i;});
+  db.flush();
+  assert.equal(restored.rawText(day),before);
+  assert.equal(restored.tick().ok,true);
+  assert.equal(restored.days.getDay(day).dirty,0);
+  assert.equal(restored.rawText(day),before);
+  restored.acceptQQSignal({at:local('2027-01-01T00:02:00'),pending:0,gap:true});
+  assert.equal(restored.readDay(day).error,'gap');
+  assert.equal(restored.windowGet(day),null);
+});
+
+for(const problem of ['missing-input','missing-answer','background','cancelled']){
+  test('handoff blocks '+problem+' before the first valid receipt',t=>{
+    const {f,archive,db,at,midnight,writeLog,day}=transitionFixture(t,{mobile:true});
+    archive.tick();
+    crossBoundary(f,at('19'),problem==='missing-input'?-2:-3);
+    if(problem==='background') assert.ok(db.register(f.proof('pre','background')));
+    if(problem==='cancelled') f.events.at(-1).data.reason.kind='cancelled';
+    if(problem==='missing-answer'){
+      const prior=f.events.at(-3);
+      f.events.splice(-2,0,{...prior,data:{...prior.data,message:{...prior.data.message,id:'extra'}}});
+      f.events.forEach((e,i)=>{e.seq=i;});
+    }
+    addTurn(f,db,'evening','registered',at('20'));
+    db.flush();writeLog();midnight();
+    assert.equal(archive.tick().reason,'conflict');
+    assert.equal(archive.rawText(day),null);
+  });
+}
+
+test('QQ handoff never drops the first missing receipt even if a later receipt matches',t=>{
+  const {f,db,clock,archive,midnight,writeLog,at,day,wake}=transitionFixture(t,{qq:true});
+  archive.tick();
+  f.events.push(...['missing','later'].map((id,i)=>({type:'user/message',seq:3+i,time:at(i?'21':'20'),
+    data:{content:[{type:'text',text:wake(id,id)}]}})));
+  const incoming={id:'later',platform:'later',direction:'in',ts:at('21'),precision:'local-ms',text:'later',refs:[],status:'received'};
+  db.receive({grant:f.binding.read().grant,events:[incoming]});
+  db.flush();writeLog();midnight();
+  archive.acceptQQSignal({at:clock(),pending:0,gap:false});
+  assert.equal(archive.tick().reason,'conflict');
+  assert.equal(archive.rawText(day),null);
+});
+
+test('published day remains readable only during a verified later open turn, never across real gaps',t=>{
+  const bound=yesterdayAt().getTime(),day=dayOf(bound);
+  const f=fixture(t,{boundAt:bound}),db=f.open(),view=f.days(),archive=f.archive(view)();
+  try{
+    addTurn(f,db,'first','sealed',bound+1000);db.flush();archive.tick();
+    const raw=archive.rawText(day);
+    assert.match(raw,/sealed/);
+    assert.ok(archive.windowGet(day));
+    const start=f.events.length;
+    db.register(f.proof('open'));
+    f.start();f.user('open','today');
+    f.events.slice(start).forEach((e,i)=>{e.time=Date.now()+i;});
+    db.flush();
+    assert.equal(archive.rawText(day),raw);
+    assert.ok(archive.windowGet(day));
+    archive.tick();
+    assert.equal(view.getDay(day).dirty,0);
+    db.invalidate();
+    assert.equal(archive.readDay(day).error,'incomplete');
+    db.flush();
+    assert.equal(archive.rawText(day),raw);
+    const now=Date.now();
+    archive.acceptQQSignal({at:now,pending:1,gap:false});
+    assert.equal(archive.readDay(day).error,'backlog');
+    archive.acceptQQSignal({at:now,pending:0,gap:false});
+    assert.equal(archive.rawText(day),raw);
+    archive.acceptQQSignal({at:now,pending:0,gap:true});
+    assert.equal(archive.readDay(day).error,'gap');
+    assert.equal(archive.windowGet(day),null);
+  }finally{view.close();db.close();}
+});
+
+test('open later turn does not hide stale QQ, unconfirmed send, unresolved request or corrupt raw',t=>{
+  const bound=yesterdayAt().getTime(),day=dayOf(bound);
+  const f=fixture(t,{boundAt:bound}),db=f.open(),view=f.days(),archive=f.archive(view)();
+  try{
+    addTurn(f,db,'old','yesterday',bound+1000);
+    db.flush();archive.tick();
+    const raw=archive.rawText(day);
+    assert.ok(raw);
+    const start=f.events.length;
+    f.start();f.user('unknown','no proof');f.answer('unverified');f.end();
+    db.register(f.proof('live'));
+    f.start();f.user('live','registered');
+    f.events.slice(start).forEach((e,i)=>{e.time=Date.now()+i;});
+    db.flush();
+    assert.equal(archive.readDay(day).error,'incomplete');
+    db.register(f.proof('unknown'));db.flush();
+    assert.equal(archive.rawText(day),raw);
+    const file=archive.pathFor(day,'raw');
+    fs.writeFileSync(file,'hand edit');
+    assert.equal(archive.readDay(day).error,'corrupt');
+    fs.writeFileSync(file,raw);
+    const now=Date.now(),past=now-180000;
+    assert.ok(archive.acceptQQSignal({at:past,pending:0,gap:false},past));
+    assert.equal(archive.readDay(day).error,'stale');
+    archive.acceptQQSignal({at:now,pending:0,gap:false});
+    assert.equal(archive.rawText(day),raw);
+    const event={direction:'out',id:'send',platform:null,ts:bound+2000,precision:'local-ms',text:'unknown',refs:[],status:'unknown'};
+    assert.deepEqual(db.receive({grant:f.binding.read().grant,events:[event]}),['inserted']);
+    assert.equal(archive.readDay(day).error,'incomplete');
+    assert.equal(archive.windowGet(day),null);
+  }finally{view.close();db.close();}
+});
+
+function modelTools(f,archive,allow){
+  const tools={};
+  const facade=createMemoryFacade(f.paths,{binding:f.binding,chatJournal:true,chatArchive:archive});
+  registerTools({tools:{register:spec=>{tools[spec.name]=spec;}}},facade,undefined,{},allow);
+  return async(name,args)=> (await tools['dfy_context_'+name].execute(args,{agent:f.agent})).message;
+}
+
+test('model reads and searches today before publication, then verifies the sealed day afresh',async t=>{
+  const start=local('2026-12-31T12:00:00'),day=dayOf(start);
+  let now=start+10000;
+  const clock=()=>now;
+  const f=fixture(t,{boundAt:start}), db=f.open(), view=f.days(clock);
+  const archive=f.archive(view,clock)(),call=modelTools(f,archive);
+  try{
+    addTurn(f,db,'direct','甲'.repeat(650)+'今天鲸鱼',start+100);
+    assert.equal(db.flush().inserted,2);
+    assert.equal(archive.readDay(day).error,'incomplete');
+    assert.equal(archive.listDays().length,0);
+    assert.deepEqual(archive.searchDays('raw',['鲸']).all,[]);
+    const hit=await call('search',{source:'raw',query:'鲸',days:1});
+    assert.match(hit,/今天鲸鱼/);
+    assert.match(hit,/未封存/);
+    const offset=Number(hit.match(/offset=(\d+)/)?.[1]);
+    assert.ok(offset>500);
+    assert.match(await call('raw',{day,offset}),/鲸鱼/);
+    const text=await call('raw',{day});
+    assert.match(text,/未封存/);
+    assert.match(text,/今天鲸鱼/);
+    assert.match(await call('search',{query:'鲸鱼'}),/今天鲸鱼/);
+    assert.doesNotMatch(await call('search',{query:'鲸鱼',source:'summary'}),/今天鲸鱼/);
+    assert.doesNotMatch(await call('summarize',{day,text:'还没结束'}),/压好了/);
+    assert.ok(!fs.existsSync(archive.pathFor(day,'raw')));
+    now=local('2027-01-01T00:01:00');
+    assert.match(await call('raw',{day}),/未封存/);
+    assert.match(await call('search',{query:'鲸鱼',source:'raw'}),/今天鲸鱼/);
+    assert.ok(archive.tick().ok);
+    while(archive.reindex()){}
+    assert.match(await call('raw',{day,offset}),/鲸鱼/);
+    assert.match(await call('summarize',{day,text:'不能沿用预览进度'}),/先读原声/);
+    assert.doesNotMatch(await call('raw',{day}),/未封存/);
+    assert.match(await call('summarize',{day,text:'正式摘要'}),/压好了/);
+    const result=await call('search',{query:'鲸鱼',source:'raw'});
+    assert.match(result,/共 1 天/);
+    assert.doesNotMatch(result,/未封存/);
+  }finally{view.close();db.close();}
+});
+
+test('mobile open turn across local midnight exposes confirmed rows only, newest date wins days=1',async t=>{
+  const start=local('2026-12-31T23:58:00'),day=dayOf(start),next='2027-01-01';
+  let now=start+10000;
+  const clock=()=>now;
+  const f=fixture(t,{boundAt:start}),db=f.open({directFallback:true}),view=f.days(clock);
+  const archive=f.archive(view,clock)(),call=modelTools(f,archive);
+  try{
+    f.start();f.user('one','旧年烟花');f.answer('已确认');f.end();
+    db.flush();
+    f.start();f.user('two','跨年祝福');
+    db.flush();
+    assert.match(await call('raw',{day}),/旧年烟花/);
+    assert.doesNotMatch(await call('raw',{day}),/跨年祝福/);
+    now=local('2027-01-01T00:00:09');
+    assert.match(await call('search',{query:'烟花',days:1}),/旧年烟花/);
+    const split=f.events.length;
+    f.answer('新年快乐');f.end();
+    f.events.slice(split).forEach((e,i)=>{e.time=now-500+i;});
+    db.flush();
+    assert.match(await call('raw',{day}),/跨年祝福/);
+    assert.match(await call('raw',{day:next}),/新年快乐/);
+    assert.doesNotMatch(await call('raw',{day:next}),/旧年烟花/);
+    assert.doesNotMatch(await call('search',{query:'烟花',days:1,source:'raw'}),/旧年烟花/);
+    assert.match(await call('search',{query:'烟花',days:2,source:'raw'}),/旧年烟花/);
+    archive.tick();
+    while(archive.reindex()){}
+    const hit=await call('search',{query:'快乐 烟花'});
+    assert.match(hit,/共 2 天/);
+    assert.match(hit,/新年快乐/);
+    assert.match(hit,/旧年烟花/);
+    assert.match(await call('search',{query:'新年',days:1}),/新年快乐/);
+  }finally{view.close();db.close();}
+});
+
+test('current-day tool reads respect binding, pending origin, active turn and deletion',async t=>{
+  const start=local('2026-10-12T09:00:00'),day=dayOf(start),clock=()=>start+20000;
+  const f=fixture(t,{boundAt:start}),db=f.open(),view=f.days(clock);
+  const archive=f.archive(view,clock)(), call=modelTools(f,archive);
+  const guarded=modelTools(f,archive,f.binding.authorize(f.agent));
+  try{
+    f.start();f.user('a','待核实文本');f.answer('候选回答');f.end();db.flush();
+    assert.doesNotMatch(await call('raw',{day}),/待核实文本/);
+    assert.doesNotMatch(await call('search',{query:'核实'}),/待核实文本/);
+    db.register(f.proof('a'));db.flush();
+    db.register(f.proof('live'));f.start();f.user('live','正在输入');f.answer('尚未完成的回复');db.flush();
+    const live=await guarded('raw',{day});
+    assert.match(live,/待核实文本/);
+    assert.match(live,/正在输入/);
+    assert.doesNotMatch(live,/尚未完成的回复/);
+    assert.match(await call('search',{query:'输入'}),/正在输入/);
+    db.invalidate();
+    assert.doesNotMatch(await call('raw',{day}),/正在输入/);
+    f.end();db.flush();
+    assert.match(await call('raw',{day}),/尚未完成的回复/);
+    db.removeDay(day);
+    assert.doesNotMatch(await call('search',{query:'输入'}),/正在输入/);
+    assert.doesNotMatch(await call('raw',{day}),/正在输入/);
+    addTurn(f,db,'new','仅本会话',start+5000);db.flush();
+    assert.match(await guarded('raw',{day}),/仅本会话/);
+    f.binding.change('another',f.binding.read().revision);
+    assert.match(await guarded('search',{query:'本会话'}),/未授权/);
+    assert.match(await guarded('raw',{day}),/未授权/);
+    assert.doesNotMatch(await call('raw',{day}),/仅本会话/);
+    assert.doesNotMatch(await call('search',{query:'本会话'}),/仅本会话/);
+  }finally{view.close();db.close();}
+});
+
+test('QQ preview fails closed on stale, backlog, unconfirmed send and gap, including search fallback',async t=>{
+  const start=local('2026-10-12T12:00:00'),day=dayOf(start),clock=()=>start+300000;
+  const f=fixture(t,{boundAt:start}),db=f.open(),view=f.days(clock);
+  const archive=f.archive(view,clock)(),call=modelTools(f,archive);
+  const receive=event=>db.receive({grant:f.binding.read().grant,events:[event]});
+  const msg={id:'x',platform:'x',direction:'in',ts:start+1,precision:'local-ms',text:'聊天蓝莓',refs:[],status:'received'};
+  async function blocked(){
+    assert.doesNotMatch(await call('raw',{day}),/聊天蓝莓/);
+    assert.doesNotMatch(await call('search',{query:'蓝莓',source:'raw'}),/聊天蓝莓/);
+  }
+  try{
+    receive(msg);
+    await blocked();
+    archive.acceptQQSignal({at:start,pending:0,gap:false},start);
+    await blocked();
+    archive.acceptQQSignal({at:clock(),pending:1,gap:false});
+    await blocked();
+    archive.acceptQQSignal({at:clock(),pending:0,gap:false});
+    assert.match(await call('raw',{day}),/聊天蓝莓/);
+    const scan=modelTools(f,{...archive,searchDays:undefined});
+    assert.match(await scan('search',{query:'蓝莓'}),/聊天蓝莓/);
+    const pending={...msg,id:'send',platform:null,direction:'out',text:'发送蓝莓',status:'unknown'};
+    receive(pending);await blocked();
+    receive({...pending,platform:'sent',status:'sent'});
+    assert.match(await call('search',{query:'蓝莓'}),/发送蓝莓/);
+    archive.acceptQQSignal({at:clock(),pending:0,gap:true});
+    await blocked();
+    assert.match(await call('raw',{day}),/gap/);
+    assert.doesNotMatch(await scan('search',{query:'蓝莓'}),/发送蓝莓/);
+  }finally{view.close();db.close();}
+});
+
+test('tools cannot preview an unreconciled handoff or bypass damaged published files',async t=>{
+  const {f,db,archive,day,at,writeLog,midnight}=transitionFixture(t);
+  const call=modelTools(f,archive);
+  archive.tick();
+  addTurn(f,db,'evening','边界核对',at('20'));db.flush();
+  assert.doesNotMatch(await call('raw',{day}),/边界核对/);
+  assert.doesNotMatch(await call('search',{query:'边界'}),/边界核对/);
+  writeLog();midnight();
+  archive.tick();
+  assert.match(await call('raw',{day}),/边界核对/);
+  fs.writeFileSync(archive.pathFor(day,'raw'),'tampered');
+  assert.match(await call('raw',{day}),/corrupt/);
+  assert.doesNotMatch(await call('search',{query:'边界'}),/边界核对/);
 });

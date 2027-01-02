@@ -727,3 +727,113 @@ test('M10 C06/C07 listener logs error stages and keeps only valid direct and QQ 
   assert.ok(traces.every(x=>x.event==='chat-journal'&&x.result==='error'));
   assert.doesNotMatch(JSON.stringify(traces),/private/);
 });
+
+test('mobile opt-in replays only verified complete native turns and survives restart',t=>{
+  const f=fixture(t),{binding,agent,dir}=f;
+  const file=path.join(dir,'mobile.sqlite'), day=dayOf(binding.read().boundAt);
+  const open=(opts={})=>openChatJournal({file,binding,agent,...opts});
+  const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite');
+  let db=open(),sql=new DatabaseSync(file);
+  const origins=()=>sql.prepare('SELECT origin FROM requests ORDER BY firstSeq').all().map(r=>r.origin);
+  try{
+    f.start();f.user('a','first');f.answer('answer');f.end();
+    assert.equal(db.flush().inserted,0);
+    assert.deepEqual(origins(),[null]);
+    db.close();db=open({directFallback:true,evidenceOnly:true});
+    assert.deepEqual(origins(),[null]);
+    db.close();db=open({directFallback:true});
+    assert.equal(sql.prepare('SELECT pos FROM progress').get().pos,0);
+    assert.equal(db.flush().inserted,2);
+    f.start();f.user('b','second');
+    assert.equal(db.flush().inserted,0);
+    assert.deepEqual(origins(),['dsh-direct',null]);
+    f.answer('reply');f.end();
+    assert.equal(db.flush().inserted,2);
+    assert.deepEqual(origins(),['dsh-direct','dsh-direct']);
+    assert.ok(db.register(f.proof('b')));
+    db.close();db=open({directFallback:true});
+    assert.equal(db.flush().inserted,0);
+    assert.deepEqual(db.day(day).map(x=>x.text),['first','answer','second','reply']);
+    assert.equal(db.register(f.proof('a','qq-wake')),false);
+    assert.deepEqual(db.day(day).map(x=>x.text),['second','reply']);
+  }finally{sql.close();db.close();}
+});
+
+test('native fallback rejects mixed, Bridge-tagged, cancelled and QQ tool turns',t=>{
+  const f=fixture(t),{binding,agent,dir}=f;
+  const file=path.join(dir,'mobile.sqlite');
+  const db=openChatJournal({file,binding,agent,directFallback:true});
+  try{
+    f.start();f.user('mixed','one');f.user('other','two');f.answer('mixed');f.end();
+    f.start();f.user('cancel','one');f.answer('no');f.end('cancelled');
+    f.start();f.user('send','one');f.emit('tool/call',{name:'qq_reply',callId:'call'});f.answer('hidden');f.end();
+    f.start();f.user('wake','【本次消息快照】{}');f.answer('hidden');f.end();
+    f.start();f.user('12345678-1111-8111-a111-111111111111','hidden');f.answer('hidden');f.end();
+    assert.equal(db.flush().inserted,0);
+    assert.ok(db.register(f.proof('wake','qq-wake')));
+    assert.ok(db.register(f.proof('other','background')));
+    f.start();f.user('later','unconfirmed');f.answer('hidden');f.end();
+    assert.equal(db.flush().inserted,0);
+    assert.deepEqual(db.day(dayOf(binding.read().boundAt)),[]);
+  }finally{db.close();}
+});
+
+test('unknown request remains unclaimed with configured QQ, connected Bridge or prior QQ evidence',t=>{
+  const f=fixture(t),{binding,agent,dir}=f;
+  const file=path.join(dir,'mixed.sqlite');
+  const open=opts=>openChatJournal({file,binding,agent,directFallback:true,...opts});
+  f.start();f.user('native','user');f.answer('reply');f.end();
+  let db=open({chatQQOwner:'123'});
+  try{
+    assert.equal(db.flush().inserted,0);
+    db.close();db=open({pureDsh:()=>false});
+    assert.equal(db.flush().inserted,0);
+    assert.deepEqual(db.receive({grant:binding.read().grant,events:[{direction:'in',id:'x',platform:'x',
+      ts:binding.read().boundAt,precision:'local-ms',text:'qq',refs:[],status:'received'}]}),['inserted']);
+    db.close();db=open({});
+    assert.equal(db.flush().inserted,0);
+    assert.ok(db.register(f.proof('native')));
+    assert.equal(db.flush().inserted,2);
+  }finally{db.close();}
+});
+
+test('listener replays a native turn across batches but late origin evidence wins',t=>{
+  const f=fixture(t),{binding,agent,dir}=f;
+  const file=path.join(dir,'mobile.sqlite');
+  f.start();f.user('long','phone');
+  for(let i=0;i<1024;i++)f.emit('noop',{});
+  f.answer('response');f.end();
+  const host={agents:{get:()=>agent},on(){}};
+  const worker=listenChat({host,binding,file,directFallback:true});
+  const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite');
+  const sql=new DatabaseSync(file);
+  try{
+    assert.equal(sql.prepare('SELECT origin FROM requests').get().origin,null);
+    assert.equal(worker.register(f.proof('long','background')),true);
+    worker.stop();
+    const db=openChatJournal({binding,agent,file,directFallback:true});
+    try{
+      while(db.flush().more){}
+      assert.equal(sql.prepare('SELECT origin FROM requests').get().origin,'background');
+      assert.equal(sql.prepare('SELECT count(*) n FROM messages').get().n,0);
+    }finally{db.close();}
+  }finally{worker.stop();sql.close();}
+});
+
+test('mobile recovery revalidates every request and respects deleted-day fences',t=>{
+  const f=fixture(t),{binding,agent,dir}=f;
+  const file=path.join(dir,'mobile.sqlite'),day=dayOf(binding.read().boundAt);
+  for(const id of ['one','two']){
+    f.start();f.user(id,id);f.answer('reply');f.end();
+  }
+  let db=openChatJournal({binding,agent,file});
+  try{
+    assert.equal(db.flush().inserted,0);
+    db.removeDay(day);
+    db.close();db=openChatJournal({binding,agent,file,directFallback:true});
+    assert.equal(db.flush().inserted,0);
+    assert.deepEqual(db.day(day),[]);
+    f.start();f.user('new','fresh');f.answer('reply');f.end();
+    assert.equal(db.flush().inserted,2);
+  }finally{db.close();}
+});

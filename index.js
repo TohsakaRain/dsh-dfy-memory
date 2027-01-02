@@ -44,6 +44,11 @@ export function apply(ctx, config = {}) {
   // 旧配置用于迁移和可选的桥接联动。独立运行时不需要桥接目录。
   const bridgeConfig = locateBridgeConfig(config, paths);
   const settings=createPluginSettings({stateDir:paths.stateDir,bridgeConfig,ownerId:config.ownerId});
+  // Native clients without the panel observer require an explicit single-source
+  // declaration. Recheck the maintenance mode when the owner changes settings.
+  const directFallback=config.chatDirectFallback===true && config.chatQQOwner==null &&
+    !bridgeConfig && !config.bridgeConfig && !process.env.DFY_BRIDGE_CONFIG;
+  const pureDsh=()=>directFallback && settings.tuning().values.maintenanceMode==='plugin-dsh';
   const cfgProvider = () => toCfg(settings.tuning().values, paths.memoryDir);
 
   const binding = createBinding(bindingOptions(ctx,config,paths));
@@ -67,7 +72,7 @@ export function apply(ctx, config = {}) {
         return null;
       }
       chatDays = days;
-      chatArchive = createChatArchive({days,paths,binding,tuning:settings.tuning,chatHandoff:config.chatHandoff});
+      chatArchive = createChatArchive({days,paths,binding,tuning:settings.tuning,chatHandoff:config.chatHandoff,pureDsh});
       return chatArchive;
     } catch { return null; }
   };
@@ -109,7 +114,7 @@ export function apply(ctx, config = {}) {
   const archive=config.chatJournal===true && config.readOnlyTools!==true;
   if(archive)ctx.inject?.(['agents'],host=>{
     const active=listenChat({host,binding,file:path.join(paths.stateDir,'chat-journal.sqlite'),trace,
-      chatQQOwner:config.chatQQOwner,chatHandoff:config.chatHandoff});
+      chatQQOwner:config.chatQQOwner,chatHandoff:config.chatHandoff,directFallback,pureDsh});
     listener=active;
     return ()=>{if(listener===active)listener=undefined;active.stop();};
   });
