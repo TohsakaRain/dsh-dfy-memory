@@ -179,8 +179,9 @@ ok(looksLikeBridgeConfig(fakeBridge) === false, '不认识的 json 不会被当�
 // ── 5c. 记忆调参（2026-11-22 从写死改成一份真源）────────────────
 console.log('\n[5c] 记忆调参');
 const specKeys = TUNING_SPEC.flatMap((g) => g.fields.map((f) => f.key));
-ok(specKeys.length === 18 && specKeys.includes('promiseMode') && TUNING_DEFAULTS.promiseMode === 'continuous',
-  'spec 18 项，承诺默认持续注入', `${specKeys.length} 项`);
+ok(specKeys.length === 19 && specKeys.includes('promiseMode') && TUNING_DEFAULTS.promiseMode === 'continuous' &&
+  specKeys.includes('contextWarningPercent') && TUNING_DEFAULTS.contextWarningPercent === 55,
+  'spec 19 项，承诺默认持续注入，上下文压缩预警默认 55%', `${specKeys.length} 项`);
 ok(TUNING_DEFAULTS.maintenanceMode === 'bridge', '已有配置沿用桥接维护');
 ok(!specKeys.includes('fadeThreshold'), '淡出阈值不在可编辑项里');
 ok(!specKeys.includes('blurKeepDays') && !specKeys.includes('normalKeepDays'), '第二段间隔不再单独暴露');

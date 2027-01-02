@@ -14,6 +14,7 @@ import { createStateOverviewWriter } from './lib/state-overview-writer.js';
 import { handleApi, looksLikeBridgeConfig } from './lib/webapi.mjs';
 import { TUNING_SPEC, TUNING_DEFAULTS, toCfg } from './lib/tuning.js';
 import { bindingOptions, createPluginSettings } from './lib/plugin-settings.js';
+import { contextWarning } from './lib/context-warning.js';
 
 import { DEFAULT_DATA_ROOT, resolvePaths, describePaths } from './lib/data-paths.js';
 import { createMemoryFacade } from './lib/memory-facade.js';
@@ -206,6 +207,10 @@ export function apply(ctx, config = {}) {
     const attach = scoped => {
       if (!allow(agent) || !scoped.tools?.register || scoped.tools === ctx.tools) return;
       registered = registerTools(scoped, facade, log, config, allow,trace);
+      if(config.readOnlyTools!==true && scoped.on && scoped.get){
+        scoped.on('agent/pre-step', contextWarning({agent,allow,tuning:settings.tuning,
+          meter:()=>scoped.get('tokenMeter')}), {prepend:true});
+      }
       trace('mount',{count:registered.length,revision:binding.read().revision,readOnly:config.readOnlyTools===true});
     };
     // Cordis 的 agent scope 需要单独声明依赖。等待注册完成再让宿主组装首轮工具。

@@ -182,8 +182,9 @@ try{
     assert.equal(response.status(),200);
     assert.equal((await response.json()).bound,false);
     console.log('Browser authenticated request OK');
+    let api;
     if(standalone){
-      const api=async(route,body)=>{
+      api=async(route,body)=>{
         const r=await page.request.fetch(origin+'/api/dfy-memory/'+route,{
           method:body?'POST':'GET',headers:{'x-dfy-settings':settingsToken},data:body});
         assert.equal(r.status(),200,route);
@@ -241,13 +242,18 @@ try{
     }else if(standalone){
       await button('记忆参数').click();
       await page.getByText('正在使用插件保存的记忆参数。').waitFor();
+      const warning=page.getByText('上下文压缩预警阈值',{exact:false}).locator('..').locator('input');
+      assert.equal(await warning.inputValue(),'55');
+      await warning.fill('52');
       const maintenance=page.locator('select').filter({has:page.locator('option[value="plugin-dsh"]')});
       assert.equal(await maintenance.inputValue(),'bridge');
       await maintenance.selectOption('plugin-dsh');
       await button('保存').click();
-      await page.getByText('已保存 1 项',{exact:false}).waitFor();
+      await page.getByText('已保存 2 项',{exact:false}).waitFor();
+      assert.equal((await api('tuning')).values.contextWarningPercent,52);
       await button('重新读取').click();
       await page.locator('select:has(option[value="plugin-dsh"]:checked)').waitFor();
+      assert.equal(await warning.inputValue(),'52');
       await button('注入').click();
       await text('高级参数').click();
       await page.locator('select').filter({has:page.locator('option[value="turn"]')}).selectOption('turn');

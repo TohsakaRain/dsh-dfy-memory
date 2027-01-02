@@ -47,6 +47,9 @@ try {
     await ctx.plugin(requireDSH('@deepseek-ai/dsh-session-projection').SessionProjectionRegistry);
   }
   await ctx.plugin(SystemPrompt);
+  if(!ctx.get('sessionProjections'))
+    await ctx.plugin(requireDSH('@deepseek-ai/dsh-session-projection').SessionProjectionRegistry);
+  await ctx.plugin(requireDSH('@deepseek-ai/dsh-token-meter').TokenMeter);
   await ctx.plugin(ToolRuntime);
   if(SystemPrompt.inject?.includes('sessionProjections')){
     await ctx.plugin(requireDSH('@deepseek-ai/dsh-tool-registry-native'),{});
@@ -68,7 +71,7 @@ try {
   let prepared;
   const sessions={prepare:ctx.sessions.prepare.bind(ctx.sessions),
     get(id){prepared=id;return ctx.sessions.get(id);}};
-  const llm={async *stream(input){
+  const llm={imageRequestPricing:()=>undefined,async *stream(input){
     assert.equal(input.messages.length,1);
     assert.deepEqual(input.tools,[]);
     assert.equal(ctx.sessions.get(prepared),undefined);
@@ -133,7 +136,7 @@ try {
   }
   async function start(id,preset=personal?'default':'qq-chat-v2'){
     const meta={agentPreset:preset,cwd:dir};
-    const a={id,session:legacyStore?{id,header:meta}:unpublished(id,{meta})};
+    const a={id,session:unpublished(id,{meta})};
     const scope=createScope(ctx,a);
     a.ctx=scope.ctx;
     const detach=ctx.agents.enter(a);
@@ -314,12 +317,34 @@ try {
   assert.equal(first.source?.kind,'dfy-memory');
   assert.match(first.content[0].text,/虚构灯塔测试/);
   assert.equal((await proposal(a,3,2)).messages.length,1);
-  const event=legacyStore?{type:'user/message',data:first}:
-    a.session.append('user/message',{id:randomUUID(),role:'user',...first},{surfaceOp:'append'});
+  const event=a.session.append('user/message',{id:randomUUID(),role:'user',...first},{surfaceOp:'append'});
   ctx.emit('session/event',a.session,event);
   assert.doesNotMatch((await proposal(a,4)).messages[0].content[0].text,/虚构灯塔测试/);
   await setDelivery('snapshot');
   assert.match((await bridgePlan()).full,/虚构灯塔测试/);
+  {
+    const route={provider:'fixture',model:'offline'};
+    a.session.append('request/header',{header:{config:route}});
+    const tokens=ctx.get('tokenMeter').measure(a.session).totalTokens;
+    assert.ok(tokens>0);
+    a.session.append('request/context',{...route,contextWindow:Math.floor(tokens/0.56)});
+    const warning=(await proposal(a,5)).messages[0];
+    assert.equal(warning.source?.form,'context-warning');
+    a.session.append('user/message',warning,{surfaceOp:'append'});
+    assert.equal((await proposal(a,6)).messages.length,1);
+    // Replace just the prefix, retaining the original warning in the tail.
+    const prefix=a.session.surface.nodes[0];
+    a.session.append('user/message',{id:randomUUID(),role:'user',
+      source:{kind:'compact-checkpoint',compactionId:randomUUID()},
+      content:[{type:'text',text:'fixture summary'}]},
+      {surfaceOp:{op:'replace',startSeq:prefix,endSeq:prefix},sourceEventSeqs:[prefix]});
+    const after=ctx.get('tokenMeter').measure(a.session).totalTokens;
+    a.session.append('request/context',{...route,contextWindow:after*2});
+    assert.equal((await proposal(a,7)).messages.length,1);
+    a.session.append('request/context',{...route,contextWindow:Math.floor(after/0.56)});
+    assert.equal((await proposal(a,8)).messages[0].source?.form,'context-warning');
+    console.log('DSH token meter and scoped context warning OK');
+  }
   await verify(a,53);
   await setDelivery('turn');
   await bind('chat-B');
